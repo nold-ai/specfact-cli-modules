@@ -96,7 +96,7 @@ Manifest `integrity.checksum` values cover the canonical module source payload; 
 | Push to `dev` / `main` | CI auto-signs via `sign-modules.yml` after merge |
 | Approved same-repo PRs | `sign-modules-on-approval.yml` signs before merge using repo secrets |
 
-`registry/index.json` and published tarballs are **not** updated locally — they are updated by `publish-modules` after merge to `dev`/`main`. For rare manual registry repair, use `hatch run sync-registry-from-package --bundle <name>` (not wired into pre-commit).
+The `publish-modules` workflow prepares a production registry PR when a maintainer explicitly authorizes a dispatch on protected `main`. See [Publishing modules](docs/authoring/publishing-modules.md). For manual registry repair, use `hatch run sync-registry-from-package --bundle <name>`.
 
 See [Module signing](./docs/authoring/module-signing.md) for the full signing workflow.
 
