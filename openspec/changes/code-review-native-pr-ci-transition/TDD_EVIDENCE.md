@@ -215,3 +215,9 @@ The two effective unsealed test complexity values were 18 and 22 before the corr
 ### Code Review native coverage follow-up
 
 The exact hosted baseline left native project runtime at 75.8% and native worker at 74.5%. Existing adjacent tests alone did not reach 80%. New tests retain the signed package bytes and exercise an actual cold-pip transaction layout with built-wheel identity, acquisition digest, and inventory checks, plus native contract manifest and managed reply validation. Both already-selected test files ran 199 cases using the original signed source and the baseline branch-coverage database. Local additive coverage reached 80.88% for native project runtime and 80.29% for native worker. The ordinary mirrored test selection and production policy remain intact.
+
+### Project bridge and exact test quality follow-up
+
+The actual Linux receipt measured Project bridge/import at 61.55%. No omitted related test file changed coverage. New test-only scenarios exercise actual Spec Kit and OpenSpec CLI previews, import and extension, failure guidance, generated files, and retained FastAPI/OpenAPI examples. The unchanged signed source SHA-256 is `c95ed45a78644f508e0afdf6fe98d3b6436ee90e7cb4c615ff86fcec6da39ceb`. The native Project inventory passed all 164 cases and measured 1,574 of 1,961 branch-coverage units (80.265%). This is a local result and the exact hosted metric is still required.
+
+The full local Code Review follow-up reached all ten native analyzers and 1,774 passing tests. It reduced shared tests to a single unsealed fixture nesting issue, fixed by flattening mutually exclusive ownership variants without changing assertions. The existing released Radon/KISS and Pylint checks found no blocking result for that helper or the added Project file. All 130 native runtime tests passed after the fixture change. Sealed source and thresholds are unchanged.
