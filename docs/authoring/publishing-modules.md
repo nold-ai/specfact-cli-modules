@@ -65,18 +65,15 @@ For runtime verification, sign the manifest so the tarball includes integrity me
 
 ## GitHub Actions workflow
 
-Repository workflow `.github/workflows/publish-modules.yml`:
+Run `publish-modules` from protected `main` when you intend to prepare a registry PR. A default dispatch skips the publishing job. For a production publication, set `publish` to true. The job also requires `MODULE_PUBLICATION_ENABLED=true` and approval in the protected `module-signing` environment.
 
-- **Triggers**:
-  - Push to `dev` and `main` (decoupled modules release flow)
-  - Manual `workflow_dispatch` with optional `bundles` input
-- **Flow**:
-  - Detect changed bundles (or use manual bundle list)
-  - Run `scripts/publish-module.py --bundle <name>` pre-check for each bundle
-  - Package bundle into `registry/modules/<bundle>-<version>.tar.gz`
-  - Update `registry/index.json` (`latest_version`, `download_url`, `checksum_sha256`, metadata)
-  - Persist manifest signature copy to `registry/signatures/<bundle>-<version>.tar.sig` when present
-  - Commit/push registry updates back to the same branch
+Set `bundles` to select specific packages. Leave it empty to include packages with newer manifest versions than the main registry. The workflow verifies the V2 signing key and checks that every new version and artifact path is available. It then prepares a PR against `main` with the signed archives, sidecars, and index updates. Approve the automated PR's workflow runs if GitHub requires approval, then review and merge the registry PR through the normal branch protections.
+
+### V2 cutover candidates
+
+The three reviewed archives are in `registry/candidates/v2-cutover/`. The inventory records their archive and installed tree digests. The production publisher compares each candidate with its V2-signed source and copies the original archive bytes and sidecars into the registry PR.
+
+The dev registry already has different bytes at the Code Review 0.51.4 archive path. Before dispatching, promote the reviewed source, workflow, and candidate files through a protected main PR that preserves main's registry index, artifacts, and signatures. Check that the three selected versions are above the main registry versions and their production paths are free. Use the explicit bundle list `specfact-project,specfact-code-review,specfact-codebase`. A conflicting version fails the publication job. Keep the corresponding Core change and its rollback proof available for review before publication.
 
 ## Best practices
 

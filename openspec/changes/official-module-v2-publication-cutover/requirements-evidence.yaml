@@ -1,0 +1,153 @@
+schema_version: '2'
+requirements:
+  openspec:official-module-v2-publication-cutover:registry-publish-consistency:production-publication-requires-explicit-protected-main-dispatch:
+    rationale: Enforce protected manual production authority.
+    stakeholder_refs:
+    - nold-ai/specfact-cli-modules#534
+    touchpoints:
+    - id: publish-modules
+      kind: ci_workflow
+      locator: .github/workflows/publish-modules.yml
+    verification_cases:
+    - case_id: MODULE-CUTOVER-GATE
+      scenario_id: production-publication-requires-explicit-protected-main-dispatch
+      method: test
+      intent: Enforce protected manual production authority.
+      observable: The workflow makes the expected artifact or approval decision.
+      selector:
+        runner: pytest
+        node_id: tests/unit/workflows/test_publish_modules_workflow.py::test_publication_requires_consent_on_protected_main
+    - case_id: MODULE-CUTOVER-SIGNER
+      scenario_id: production-publication-requires-explicit-protected-main-dispatch
+      method: test
+      intent: Enforce protected manual production authority.
+      observable: The workflow makes the expected artifact or approval decision.
+      selector:
+        runner: pytest
+        node_id: tests/unit/workflows/test_publish_modules_workflow.py::test_publish_uses_only_protected_replacement_secrets
+  openspec:official-module-v2-publication-cutover:registry-publish-consistency:reviewed-v2-candidate-bytes-are-promoted-without-rebuilding:
+    rationale: Preserve the exact reviewed candidate and reject changed archive content.
+    stakeholder_refs:
+    - nold-ai/specfact-cli-modules#534
+    touchpoints:
+    - id: publish-modules
+      kind: ci_workflow
+      locator: .github/workflows/publish-modules.yml
+    verification_cases:
+    - case_id: MODULE-CUTOVER-EXACT
+      scenario_id: reviewed-v2-candidate-bytes-are-promoted-without-rebuilding
+      method: test
+      intent: Preserve the exact reviewed candidate and reject changed archive content.
+      observable: The workflow makes the expected artifact or approval decision.
+      selector:
+        runner: pytest
+        node_id: tests/unit/workflows/test_publish_modules_workflow.py::test_publish_step_promotes_only_the_reviewed_candidate[valid]
+    - case_id: MODULE-CUTOVER-TAMPER
+      scenario_id: reviewed-v2-candidate-bytes-are-promoted-without-rebuilding
+      method: test
+      intent: Preserve the exact reviewed candidate and reject changed archive content.
+      observable: The workflow makes the expected artifact or approval decision.
+      selector:
+        runner: pytest
+        node_id: tests/unit/workflows/test_publish_modules_workflow.py::test_publish_step_promotes_only_the_reviewed_candidate[archive-digest]
+    - case_id: MODULE-CUTOVER-IMMUTABLE
+      scenario_id: reviewed-v2-candidate-bytes-are-promoted-without-rebuilding
+      method: test
+      intent: Preserve the exact reviewed candidate and reject changed archive content.
+      observable: The workflow makes the expected artifact or approval decision.
+      selector:
+        runner: pytest
+        node_id: tests/unit/workflows/test_publish_modules_workflow.py::test_publish_step_promotes_only_the_reviewed_candidate[version-conflict]
+  openspec:official-module-v2-publication-cutover:registry-publish-consistency:dispatch-defaults-to-registry-outdated-bundles:
+    rationale: Select versions newer than the approved main registry.
+    stakeholder_refs:
+    - nold-ai/specfact-cli-modules#534
+    touchpoints:
+    - id: publish-modules
+      kind: ci_workflow
+      locator: .github/workflows/publish-modules.yml
+    verification_cases:
+    - case_id: MODULE-CUTOVER-OUTDATED
+      scenario_id: dispatch-defaults-to-registry-outdated-bundles
+      method: test
+      intent: Select versions newer than the approved main registry.
+      observable: The workflow makes the expected artifact or approval decision.
+      selector:
+        runner: pytest
+        node_id: tests/unit/test_publish_bundle_selection.py::test_resolve_publish_bundles_includes_registry_outdated_bundle_not_in_diff
+  openspec:official-module-v2-publication-cutover:registry-publish-consistency:publication-uses-the-protected-main-registry-baseline:
+    rationale: Keep current releases untouched while selecting a new version.
+    stakeholder_refs:
+    - nold-ai/specfact-cli-modules#534
+    touchpoints:
+    - id: publish-modules
+      kind: ci_workflow
+      locator: .github/workflows/publish-modules.yml
+    verification_cases:
+    - case_id: MODULE-CUTOVER-CURRENT
+      scenario_id: publication-uses-the-protected-main-registry-baseline
+      method: test
+      intent: Keep current releases untouched while selecting a new version.
+      observable: The workflow makes the expected artifact or approval decision.
+      selector:
+        runner: pytest
+        node_id: tests/unit/workflows/test_publish_modules_workflow.py::test_publish_skips_current_release_and_continues_with_next_bundle
+  openspec:official-module-v2-publication-cutover:registry-publish-consistency:registry-prs-report-bundle-selection-reasons:
+    rationale: Retain the reason for selecting a bundle in release evidence.
+    stakeholder_refs:
+    - nold-ai/specfact-cli-modules#534
+    touchpoints:
+    - id: publish-modules
+      kind: ci_workflow
+      locator: .github/workflows/publish-modules.yml
+    verification_cases:
+    - case_id: MODULE-CUTOVER-REASON
+      scenario_id: registry-prs-report-bundle-selection-reasons
+      method: test
+      intent: Retain the reason for selecting a bundle in release evidence.
+      observable: The workflow makes the expected artifact or approval decision.
+      selector:
+        runner: pytest
+        node_id: tests/unit/test_publish_bundle_selection.py::test_resolve_publish_bundles_unions_changed_and_registry_outdated_reasons
+  openspec:official-module-v2-publication-cutover:registry-publish-consistency:publish-workflow-must-include-registry-outdated-bundles:
+    rationale: Retire obsolete push-based publication behavior.
+    stakeholder_refs:
+    - nold-ai/specfact-cli-modules#534
+    touchpoints:
+    - id: publish-modules
+      kind: ci_workflow
+      locator: .github/workflows/publish-modules.yml
+    verification_cases:
+    - case_id: MODULE-CUTOVER-REMOVED-PUSH
+      scenario_id: publish-workflow-must-include-registry-outdated-bundles
+      method: inspection
+      intent: Review the protected replacement workflow.
+      observable: The publisher has no push trigger.
+  openspec:official-module-v2-publication-cutover:registry-publish-consistency:version-comparison-must-use-an-explicit-registry-baseline:
+    rationale: Retire obsolete push-based publication behavior.
+    stakeholder_refs:
+    - nold-ai/specfact-cli-modules#534
+    touchpoints:
+    - id: publish-modules
+      kind: ci_workflow
+      locator: .github/workflows/publish-modules.yml
+    verification_cases:
+    - case_id: MODULE-CUTOVER-REMOVED-BASE
+      scenario_id: version-comparison-must-use-an-explicit-registry-baseline
+      method: inspection
+      intent: Review the protected replacement workflow.
+      observable: Published versions come from the checked-out protected main registry.
+  openspec:official-module-v2-publication-cutover:registry-publish-consistency:automated-publish-pr-must-report-why-a-bundle-was-included:
+    rationale: Retire obsolete push-based publication behavior.
+    stakeholder_refs:
+    - nold-ai/specfact-cli-modules#534
+    touchpoints:
+    - id: publish-modules
+      kind: ci_workflow
+      locator: .github/workflows/publish-modules.yml
+    verification_cases:
+    - case_id: MODULE-CUTOVER-REMOVED-EXPLAIN
+      scenario_id: automated-publish-pr-must-report-why-a-bundle-was-included
+      method: inspection
+      intent: Review the protected replacement workflow.
+      observable: The PR body reports manual or outdated-registry selection reasons.
