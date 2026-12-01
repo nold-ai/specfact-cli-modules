@@ -182,6 +182,26 @@ def _run_contracts(adapter: ModuleType, files: list[Path]) -> list[Any]:
     return findings
 
 
+def _run_native_pylint(adapter: ModuleType, files: list[Path], *, config: Path) -> list[Any]:
+    """Keep one Pylint invocation so cross-file checks see the complete inventory."""
+    targets = adapter.python_source_paths_for_tools(files)
+    if not targets:
+        return []
+    if missing := adapter.skip_if_tool_missing("pylint", targets[0]):
+        return missing
+    command = adapter.analyzer_command(
+        ["pylint", "--output-format", "json", "--rcfile", str(config), *map(str, targets)]
+    )
+    try:
+        result = subprocess.run(command, capture_output=True, text=True, check=False, timeout=120)
+        payload = adapter._payload_from_output(result.stdout, stderr=result.stderr, returncode=result.returncode)
+        return adapter._findings_from_payload(payload, allowed_paths=adapter._allowed_paths(targets))
+    except (OSError, ValueError, KeyError, TypeError, subprocess.TimeoutExpired) as exc:
+        return [
+            adapter.tool_error(tool="pylint", file_path=targets[0], message=f"Native Pylint evidence incomplete: {exc}")
+        ]
+
+
 def _analyzers(reviewer: Path, config: Path, type_config: Path) -> list[tuple[str, Callable[..., list[Any]]]]:
     modules = {
         name: importlib.import_module(f"specfact_code_review.tools.{name}_runner")
@@ -195,7 +215,7 @@ def _analyzers(reviewer: Path, config: Path, type_config: Path) -> list[tuple[st
         ("ai-bloat-ast", modules["ai_bloat"].run_ai_bloat),
         ("ast-clean-code", modules["ast_clean_code"].run_ast_clean_code),
         ("basedpyright", partial(modules["basedpyright"].run_basedpyright, extra_args=("--project", str(type_config)))),
-        ("pylint", partial(modules["pylint"].run_pylint, extra_args=("--rcfile", str(config)))),
+        ("pylint", partial(_run_native_pylint, modules["pylint"], config=config)),
         ("contracts", partial(_run_contracts, modules["contract"])),
     ]
 

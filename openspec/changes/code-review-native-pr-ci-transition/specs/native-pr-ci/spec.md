@@ -129,3 +129,8 @@ The required native gates SHALL execute only for same-repository pull requests a
 - **WHEN** a signed promotion changes a hyphenated executable script or a test class with unhashable pytest metadata
 - **THEN** the pinned analyzer imports the exact scripts under valid module identities and handles only unhashable registry lookup keys
 - **AND** analysis preserves real contracts, valid registered overrides, and unexpected failures
+
+#### Scenario: An aggregate promotion exceeds the ordinary Pylint deadline
+- **WHEN** the complete pull-request Python inventory takes longer than the ordinary local Pylint limit
+- **THEN** native CI applies a bounded deadline to one complete invocation using the signed parser and trusted base configuration
+- **AND** analyzer timeouts or invalid output fail closed, and cross-file checks and all findings remain enabled

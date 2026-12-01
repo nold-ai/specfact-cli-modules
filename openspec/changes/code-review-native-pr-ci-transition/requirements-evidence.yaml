@@ -1167,6 +1167,39 @@
             "runner": "pytest",
             "node_id": "tests/unit/workflows/test_native_crosshair_compat.py::test_native_crosshair_analyzes_exact_promotion_sources[pytest-mark]"
           }
+        },
+        {
+          "case_id": "bind-protected-main-native-verification-to-trusted-inputs-pylint-complete",
+          "scenario_id": "bind-protected-main-native-verification-to-trusted-inputs",
+          "method": "test",
+          "intent": "Apply one bounded native Pylint attempt to the complete file inventory.",
+          "observable": "The signed mapper receives the full output, or incomplete evidence fails closed.",
+          "selector": {
+            "runner": "pytest",
+            "node_id": "tests/unit/scripts/test_native_pr_review.py::test_native_pylint_bounds_complete_inventory[complete]"
+          }
+        },
+        {
+          "case_id": "bind-protected-main-native-verification-to-trusted-inputs-pylint-timeout",
+          "scenario_id": "bind-protected-main-native-verification-to-trusted-inputs",
+          "method": "test",
+          "intent": "Apply one bounded native Pylint attempt to the complete file inventory.",
+          "observable": "The signed mapper receives the full output, or incomplete evidence fails closed.",
+          "selector": {
+            "runner": "pytest",
+            "node_id": "tests/unit/scripts/test_native_pr_review.py::test_native_pylint_bounds_complete_inventory[timeout]"
+          }
+        },
+        {
+          "case_id": "bind-protected-main-native-verification-to-trusted-inputs-pylint-missing-json",
+          "scenario_id": "bind-protected-main-native-verification-to-trusted-inputs",
+          "method": "test",
+          "intent": "Apply one bounded native Pylint attempt to the complete file inventory.",
+          "observable": "The signed mapper receives the full output, or incomplete evidence fails closed.",
+          "selector": {
+            "runner": "pytest",
+            "node_id": "tests/unit/scripts/test_native_pr_review.py::test_native_pylint_bounds_complete_inventory[missing-json]"
+          }
         }
       ]
     }

@@ -193,3 +193,9 @@ before the per-file invocation was wired.
 - GREEN: The scope checker passed after admitting exact modes and blobs from the recorded protected-main base and reviewed Dev Hatch fixture identities. CrossHair analyzed all three exact inputs with source identities and subject argument handling corrected. OpenSpec strict validation passed for the CI transition, migration scope, and Hatch proof changes.
 - GREEN: Running the same mapped Hatch acceptance body locally under controller CPython 3.12.13, project CPython 3.11.15, and Hatch 1.18.1 produced 60 passing JUnit cases with the exact selectors and a native proof receipt.
 - The independent reviewer continues to use the signed released Code Review 0.51.2 and all archive checksums are sourced from the immutable protected-main registry. The promotion retains the V2 source signature gate and the existing full quality matrix. Local prerequisites do not establish hosted exact-head policy acceptance.
+
+### Exact hosted aggregate Pylint timeout
+
+On signed head `2beb0f679bb36d15f566afe25559eee7f7ac7c2c`, all seven earlier independent members completed. Hosted job 142678510808 failed closed when its pinned Pylint adapter timed out after 30 seconds processing all 73 changed Python files. Retained exact-head receipt SHA-256 `8e8809115945f9189fec55238262321b8da016d6021e3be92a30410c4d64ab1f`.
+
+Two focused cases first failed because the native controller lacked a bounded Pylint adapter. The follow-up retains the same single inventory, signed Pylint mapping, trusted configuration, fail-closed results, and enforcement, with a 120-second native deadline within the existing job budget.

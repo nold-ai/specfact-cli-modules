@@ -622,3 +622,43 @@ def test_targeted_pytest_receives_paired_core_path(native_review, monkeypatch, p
         assert "SPECFACT_CLI_REPO" not in environment
     assert "NATIVE_REVIEW_PROJECT_CORE" not in environment
     assert "SPECFACT_CLI_REPO" not in native_review.os.environ
+
+
+@pytest.mark.parametrize("outcome", ["complete", "timeout", "missing-json"])
+def test_native_pylint_bounds_complete_inventory(native_review, monkeypatch, tmp_path, outcome):
+    captured = {}
+    target = tmp_path / "trusted.toml"
+    files = [Path(f"source_{index}.py") for index in range(73)]
+
+    def read_payload(output, **_options):
+        if not output:
+            raise ValueError("Missing JSON evidence")
+        return [output]
+
+    adapter = SimpleNamespace(
+        python_source_paths_for_tools=lambda paths: paths,
+        skip_if_tool_missing=lambda _tool, _path: [],
+        analyzer_command=lambda command: command,
+        _payload_from_output=read_payload,
+        _allowed_paths=lambda paths: {str(path) for path in paths},
+        _findings_from_payload=lambda items, **options: (items, options["allowed_paths"]),
+        tool_error=lambda **options: options,
+    )
+
+    def run(command, **options):
+        captured["command"] = command
+        captured["timeout"] = options["timeout"]
+        if outcome == "timeout":
+            raise subprocess.TimeoutExpired(command, options["timeout"])
+        return subprocess.CompletedProcess(command, 4, "" if outcome == "missing-json" else "complete JSON", "")
+
+    monkeypatch.setattr(native_review.subprocess, "run", run)
+    observed = native_review._run_native_pylint(adapter, files, config=target)
+    assert captured["command"] == ["pylint", "--output-format", "json", "--rcfile", str(target), *map(str, files)]
+    assert captured["timeout"] == 120
+    if outcome == "complete":
+        assert observed == (["complete JSON"], {str(path) for path in files})
+    else:
+        assert observed[0]["tool"] == "pylint"
+        diagnostic = "timed out" if outcome == "timeout" else "Missing JSON evidence"
+        assert diagnostic in observed[0]["message"]
