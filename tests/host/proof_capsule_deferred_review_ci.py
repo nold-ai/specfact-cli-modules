@@ -1,14 +1,16 @@
 from __future__ import annotations
 
+import base64
 import os
 import subprocess
 import sys
-import venv
+import textwrap
 from pathlib import Path
 
 import pytest
 import yaml
 
+from specfact_code_review.run.runtime_discovery import discover_project
 from tests.support.capsule_review_fixtures import (
     _BLOCK2_HATCH_FIXTURE,
     _TRUSTED_BOOTSTRAP_LAUNCHER,
@@ -21,13 +23,20 @@ from tests.support.capsule_review_fixtures import (
     create_isolated_reviewer,
     deferral_worktree,
     deferred_review_repository,
+    prepare_deferred_customer,
+    released_capsule_core,
 )
 
 
-@pytest.mark.parametrize("gate_exit", [0, 7])
+@pytest.fixture(scope="session")
+def capsule_verifier_root(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    return released_capsule_core(tmp_path_factory.mktemp("released-capsule-core"))
+
+
+@pytest.mark.parametrize("gate_exit", [0, 7, None])
 @pytest.mark.parametrize("advanced_dev", [False, True])
 def test_deferred_gate_reviews_exact_staged_tree_and_propagates_failure(
-    tmp_path: Path, gate_exit: int, advanced_dev: bool
+    tmp_path: Path, gate_exit: int | None, advanced_dev: bool, capsule_verifier_root: Path
 ) -> None:
     workflow = yaml.safe_load((REPO_ROOT / ".github/workflows/capsule-customer-execution.yml").read_text())
     steps = workflow["jobs"]["customer"]["steps"]
@@ -39,24 +48,32 @@ def test_deferred_gate_reviews_exact_staged_tree_and_propagates_failure(
         i for i, item in enumerate(steps) if item.get("name", "").startswith("Allow user namespaces")
     )
     repository, base, head = deferred_review_repository(tmp_path, advanced_dev)
+    if gate_exit is None:
+        manifest = repository / "packages/specfact-code-review/module-package.yaml"
+        contents = yaml.safe_load(manifest.read_text())
+        contents["integrity"]["signature"] = base64.b64encode(bytes(64)).decode()
+        manifest.write_text(yaml.safe_dump(contents, sort_keys=False))
     customer = tmp_path / "customer"
-    (customer / "cache").mkdir(parents=True)
-    venv.create(customer / "venv", with_pip=False)
+    prepare_deferred_customer(customer, capsule_verifier_root)
     environment = os.environ | {
         "CUSTOMER_ROOT": str(customer),
         "GITHUB_WORKSPACE": str(repository),
         "CANDIDATE_HEAD": head,
         "CANDIDATE_BASE": base,
-        "FIXTURE_GATE_EXIT": str(gate_exit),
+        "FIXTURE_GATE_EXIT": str(gate_exit or 0),
         "GITHUB_TOKEN": "fixture-unused",
         "GH_TOKEN": "fixture-unused",
     }
     result = subprocess.run(
         ["bash", "-c", step["run"]], cwd=repository, env=environment, capture_output=True, text=True, check=False
     )
+    if gate_exit is None:
+        assert result.returncode == 1, result.stdout + result.stderr
+        assert "Code Review source controller failed replacement-key verification" in result.stderr
+        assert not (customer / "fixture-descriptor.json").exists()
+        assert not (customer / "commit-review-cache").exists()
+        return
     assert result.returncode == gate_exit, result.stdout + result.stderr
-    from specfact_code_review.run.runtime_discovery import discover_project
-
     plan = discover_project(REPO_ROOT, config_path=customer / "commit-review-project.toml")
     assert (plan.manager, plan.environment) == ("hatch", "default")
     assert not list((customer / "cache").iterdir())
@@ -130,8 +147,6 @@ def test_isolated_reviewer_preloads_trusted_code_and_never_accepts_incomplete_pr
 
 
 def test_trusted_bootstrap_cannot_import_candidate_venv_module(tmp_path: Path) -> None:
-    import textwrap
-
     workflow = yaml.safe_load((REPO_ROOT / ".github/workflows/capsule-customer-execution.yml").read_text())
     step = workflow["jobs"]["independent-review"]["steps"][2]
     candidate = tmp_path / "candidate"
@@ -150,6 +165,8 @@ def test_trusted_bootstrap_cannot_import_candidate_venv_module(tmp_path: Path) -
     environment = os.environ | {
         "RUNNER_TEMP": str(runner_temp),
         "GITHUB_ENV": str(tmp_path / "job.env"),
+        "GITHUB_WORKSPACE": str(REPO_ROOT),
+        "CANDIDATE_BASE": _git(REPO_ROOT, "rev-parse", "HEAD"),
         "PATH": str(launcher_dir) + os.pathsep + os.environ["PATH"],
     }
     result = subprocess.run(
@@ -159,12 +176,14 @@ def test_trusted_bootstrap_cannot_import_candidate_venv_module(tmp_path: Path) -
     assert result.returncode == 0, result.stdout + result.stderr
 
 
-def test_deferred_host_fixture_does_not_alias_managed_caller_python(tmp_path: Path, monkeypatch):
+def test_deferred_host_fixture_does_not_alias_managed_caller_python(
+    tmp_path: Path, monkeypatch, capsule_verifier_root: Path
+):
     managed = tmp_path / "managed-python"
     managed.write_text("#!/bin/sh\nexit 78\n")
     managed.chmod(0o755)
     monkeypatch.setattr(sys, "executable", str(managed))
-    test_deferred_gate_reviews_exact_staged_tree_and_propagates_failure(tmp_path, 0, False)
+    test_deferred_gate_reviews_exact_staged_tree_and_propagates_failure(tmp_path, 0, False, capsule_verifier_root)
 
 
 @pytest.mark.parametrize("review_exit", [0, 2, 7])
