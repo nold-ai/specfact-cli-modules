@@ -583,3 +583,106 @@ def test_real_ruff_adapter_uses_managed_surface_without_host_spawn(
     assert pending["tool"] == "ruff"
     assert pending["argv"][0] == "capsule-tool:ruff"
     assert pending["argv"][-1] == "project/pkg/example.py"
+
+
+def test_contract_roots_bind_the_signed_manifest_format(tmp_path: Path) -> None:
+    project = tmp_path / "project"
+    sealed = project / ".specfact-native-config"
+    sealed.mkdir(parents=True)
+    manifest = sealed / "contract-inputs.json"
+    manifest.write_text(json.dumps({"schema": "contract-inputs-v2", "test_roots": ["tests", "checks/unit"]}))
+    assert native_worker._native_contract_roots(["contract-inputs-v2", str(manifest)], project) == (
+        Path("tests"),
+        Path("checks/unit"),
+    )
+    assert native_worker._native_contract_roots(["contract-inputs-v1", "--test-root", "tests"], project) == (
+        Path("tests"),
+    )
+
+
+@pytest.mark.parametrize(
+    ("document", "diagnostic"),
+    [
+        ({"schema": "contract-inputs-v1", "test_roots": []}, "schema"),
+        ({"schema": "contract-inputs-v2", "test_roots": {}}, "paths"),
+        ({"schema": "contract-inputs-v2", "test_roots": [7]}, "paths"),
+        ({"schema": "contract-inputs-v2", "test_roots": ["/absolute"]}, "paths"),
+        ({"schema": "contract-inputs-v2", "test_roots": ["."]}, "paths"),
+        ({"schema": "contract-inputs-v2", "test_roots": ["x" * (native_worker._MAX_PATH_BYTES + 1)]}, "paths"),
+    ],
+)
+def test_contract_roots_reject_invalid_native_manifest(tmp_path: Path, document: dict, diagnostic: str) -> None:
+    sealed = tmp_path / ".specfact-native-config"
+    sealed.mkdir()
+    manifest = sealed / "contract-inputs.json"
+    manifest.write_text(json.dumps(document))
+    with pytest.raises(native_worker.WorkerContractError, match=diagnostic):
+        native_worker._native_contract_roots(["contract-inputs-v2", str(manifest)], tmp_path)
+
+
+def test_contract_roots_only_reads_bounded_sealed_inventory(tmp_path: Path) -> None:
+    outer = tmp_path / "outer.json"
+    outer.touch()
+    with pytest.raises(native_worker.WorkerContractError, match="sealed config grant"):
+        native_worker._native_contract_roots(["contract-inputs-v2", str(outer)], tmp_path)
+    with pytest.raises(native_worker.WorkerContractError, match="manifest request"):
+        native_worker._native_contract_roots(["contract-inputs-v2"], tmp_path)
+    sealed = tmp_path / ".specfact-native-config"
+    sealed.mkdir()
+    link = sealed / "contract-inputs.json"
+    link.symlink_to(outer)
+    with pytest.raises(native_worker.WorkerContractError, match="sealed config grant"):
+        native_worker._native_contract_roots(["contract-inputs-v2", str(link)], tmp_path)
+    link.unlink()
+    link.write_bytes(b" " * (native_worker._MAX_REQUEST_BYTES + 1))
+    with pytest.raises(native_worker.WorkerContractError, match="admitted byte limit"):
+        native_worker._native_contract_roots(["contract-inputs-v2", str(link)], tmp_path)
+
+
+@pytest.mark.parametrize(
+    ("payload", "diagnostic"),
+    [
+        (b"", "size is outside"),
+        (b"\xff", "not UTF-8 JSON"),
+        (b"[]", "fields differ"),
+        (b'{"schema":"unsupported","replies":[]}', "schema is unsupported"),
+        (b'{"schema":"specfact-native-analyzer-replies-v1","replies":{}}', "reply count"),
+        (b'{"schema":"specfact-native-analyzer-replies-v1","replies":[{}]}', "entry fields"),
+    ],
+)
+def test_native_reply_document_rejects_malformed_structure(tmp_path: Path, payload: bytes, diagnostic: str) -> None:
+    reply = tmp_path / native_worker._REPLIES_NAME
+    reply.write_bytes(payload)
+    reply.chmod(0o400)
+    with pytest.raises(native_worker.WorkerContractError, match=diagnostic):
+        native_worker._read_replies(tmp_path)
+
+
+@pytest.mark.parametrize(
+    ("field", "invalid", "diagnostic"),
+    [("returncode", -256, "return code"), ("stderr", 4, "process output")],
+)
+def test_native_reply_result_rejects_invalid_process_fields(
+    tmp_path: Path, field: str, invalid, diagnostic: str
+) -> None:
+    roots = _roots(tmp_path)
+    result = {"returncode": 0, "stderr": "", "stdout": ""}
+    result[field] = invalid
+    _write_replies(roots, [{"request": {}, "result": result}])
+    with pytest.raises(native_worker.WorkerContractError, match=diagnostic):
+        native_worker._read_replies(roots[1])
+
+
+@pytest.mark.parametrize(
+    ("reply", "diagnostic"),
+    [
+        ({"request": [], "result": {}}, "must be objects"),
+        ({"request": {}, "result": []}, "must be objects"),
+        ({"request": {}, "result": {"returncode": 0}}, "result fields"),
+    ],
+)
+def test_native_reply_requires_closed_object_shapes(tmp_path: Path, reply: dict, diagnostic: str) -> None:
+    roots = _roots(tmp_path)
+    _write_replies(roots, [reply])
+    with pytest.raises(native_worker.WorkerContractError, match=diagnostic):
+        native_worker._read_replies(roots[1])

@@ -1861,3 +1861,94 @@ def test_source_index_excludes_separate_vcs_budget_and_preserves_runtime_validat
             (source.parent / name).touch()
     with pytest.raises(ProjectRuntimeError, match="bounds_exceeded"):
         native_project_runtime._source_suffix_index(tmp_path)
+
+
+def _pip_fixture_wheels(root: Path, payload: bytes) -> dict[str, str]:
+    root.mkdir()
+    name = "customer-1-py3-none-any.whl"
+    with zipfile.ZipFile(root / name, "w") as archive:
+        archive.writestr("customer/__init__.py", payload)
+    return {name: hashlib.sha256((root / name).read_bytes()).hexdigest()}
+
+
+def _pip_fixture_inventory(destination: Path) -> None:
+    (destination / "site-packages").mkdir()
+    (destination / "environment-inventory.json").write_text(
+        json.dumps(
+            {
+                "installed": [],
+                "environment": {"python_full_version": "3.11.16"},
+                "member_graphs": {},
+                "analyzer_conflicts": {},
+            }
+        )
+    )
+
+
+def _pip_fixture_phase(operation: str, inputs: Path, destination: Path, source: bytes, outcome: str) -> None:
+    destination.mkdir()
+    if operation == "hook":
+        request = json.loads((inputs / ".specfact-hook.json").read_text())
+        if request["operation"] == "wheel":
+            _pip_fixture_wheels(destination / "wheels", source)
+        (destination / "hook-result.json").write_text(json.dumps({"requirements": []}))
+    elif operation == "inspect":
+        assert len(list((inputs / "wheels").iterdir())) == 1
+        (destination / "wheel-requirements.json").write_text(json.dumps({"requirements": []}))
+    elif operation == "acquire":
+        wheels = destination / "wheels"
+        manifest = {}
+        if destination.name == "acquired" and outcome == "wheel-collision":
+            manifest = _pip_fixture_wheels(wheels, b"VALUE='changed during acquisition'\n")
+        else:
+            wheels.mkdir()
+        if destination.name == "acquired" and outcome == "manifest-mismatch":
+            manifest = {"missing-1-py3-none-any.whl": "0" * 64}
+        (destination / "wheel-manifest.json").write_text(json.dumps(manifest))
+    elif operation == "install":
+        if destination.name != "artifact" or outcome != "inventory-invalid":
+            _pip_fixture_inventory(destination)
+    else:
+        pytest.fail(f"Unexpected native preparation phase: {operation}")
+
+
+@pytest.mark.parametrize(
+    ("outcome", "diagnostic"),
+    [
+        ("complete", ""),
+        ("wheel-collision", "project_native_root_wheel_collision"),
+        ("manifest-mismatch", "project_native_wheel_digest_mismatch"),
+        ("inventory-invalid", "project_native_inventory_invalid"),
+    ],
+)
+def test_cold_pip_project_keeps_built_wheel_and_inventory_bound(tmp_path, monkeypatch, outcome, diagnostic):
+    project = tmp_path / "project"
+    source = project / "src/customer/__init__.py"
+    source.parent.mkdir(parents=True)
+    source_bytes = b"VALUE='reviewed project'\n"
+    source.write_bytes(source_bytes)
+    (project / "pyproject.toml").write_text(
+        '[project]\nname="customer"\nversion="1"\n[build-system]\nrequires=[]\nbuild-backend="setuptools.build_meta"\n'
+    )
+    plan = discover_project(project)
+    assert plan.manager == "pip"
+    runtime = SimpleNamespace(root=tmp_path / "capsule", environment_id="darwin-arm64-cp311")
+    artifact = tmp_path / "artifact"
+    calls: list[str] = []
+
+    def phase(_runtime, operation, inputs, destination):
+        calls.append(operation)
+        _pip_fixture_phase(operation, inputs, destination, source_bytes, outcome)
+
+    monkeypatch.setattr(native_project_runtime, "_run_pip_phase", phase)
+    if diagnostic:
+        with pytest.raises(ProjectRuntimeError, match=diagnostic):
+            native_project_runtime._prepare_project_on_demand(plan, runtime, artifact)
+        assert not (artifact / "inventory.json").exists()
+        return
+    inventory = native_project_runtime._prepare_project_on_demand(plan, runtime, artifact)
+    assert calls == ["acquire", "install", "hook", "hook", "inspect", "acquire", "install"]
+    assert inventory["native_preparation"]["build_hooks_executed"] is True
+    assert inventory["source_roots"] == ["src"]
+    assert source.read_bytes() == source_bytes
+    assert json.loads((artifact / "inventory.json").read_text()) == inventory
