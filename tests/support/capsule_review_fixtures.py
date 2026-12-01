@@ -98,7 +98,7 @@ _TRUSTED_BOOTSTRAP_LAUNCHER = (
     "            target=Path(sys.argv[-1])\n"
     "            site=next((target/'lib').glob('python*/site-packages'))\n"
     "            (site/'pip/__main__.py').write_text(\n"
-    "                \"import sys\\nassert sys.argv[1:]==['install','--no-cache-dir','specfact-cli==0.55.4']\\n\"\n"
+    "                \"import sys\\nassert sys.argv[1:]==['install','--no-cache-dir','specfact-cli==0.55.4','typer==0.28.0']\\n\"\n"
     "            )\n"
     "            core=site/'specfact_cli'\n"
     "            core.mkdir()\n"
