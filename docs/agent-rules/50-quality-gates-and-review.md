@@ -71,6 +71,12 @@ still executes. This reports DEFERRED, never PASS; it is rejected in CI, on othe
 platforms or protected checkouts. Record maintainer approval in change evidence
 and require hosted review completion before merge.
 
+For a maintainer-provisioned independent Linux review image, register its
+immutable image ID with `git config --local specfact.nativeReviewImage`. The
+ordinary hook runs the exact staged subject against the signed independent
+reviewer and requires a complete result before Git signs the commit. The
+required hosted check still runs. See the [provisioning instructions](../authoring/module-signing.md#provision-an-independent-local-review-image).
+
 ## SpecFact code review JSON
 
 - Treat `.specfact/code-review.json` as mandatory evidence before an OpenSpec change is complete.

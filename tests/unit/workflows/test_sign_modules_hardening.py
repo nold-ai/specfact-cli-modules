@@ -3,6 +3,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -65,10 +66,10 @@ def test_verification_cannot_sign_or_write_to_github() -> None:
     assert not any(text in verify_text for text in ("secrets.", "git push", "scripts/sign-modules.py"))
 
 
-def test_only_protected_main_reproducibility_can_use_signing_secrets() -> None:
+def test_protected_main_reproducibility_uses_signing_secrets() -> None:
     workflow = _workflow()
     jobs = workflow["jobs"]
-    assert set(jobs) == {"verify", "reproducibility"}
+    assert {name for name, job in jobs.items() if "environment" in job} == {"reproducibility", "key-preflight"}
     repro = jobs["reproducibility"]
     assert (repro["name"], repro["environment"], repro["needs"]) == (
         "Assert signing reproducibility",
@@ -84,6 +85,66 @@ def test_only_protected_main_reproducibility_can_use_signing_secrets() -> None:
     }
     assert "secrets.SPECFACT_MODULE_PRIVATE_SIGN_KEY" not in WORKFLOW.read_text(encoding="utf-8")
     assert "git push" not in yaml.safe_dump(workflow)
+
+
+def test_replacement_key_preflight_is_an_explicit_protected_dispatch() -> None:
+    workflow = _workflow()
+    dispatch = workflow["on"]["workflow_dispatch"]["inputs"]["key_preflight"]
+    assert (dispatch["type"], dispatch["default"]) == ("boolean", "false")
+    assert workflow["permissions"] == {"contents": "read"}
+    assert "if" not in workflow["jobs"]["verify"]
+    proof = workflow["jobs"]["key-preflight"]
+    assert proof["if"] == (
+        "github.event_name == 'workflow_dispatch' && inputs.key_preflight && github.ref_protected && "
+        "(github.ref == 'refs/heads/dev' || github.ref == 'refs/heads/main')"
+    )
+    assert proof["environment"] == "module-signing"
+    assert {"needs", "outputs", "permissions"}.isdisjoint(proof)
+    checkout, step = proof["steps"]
+    assert checkout["with"] == {"ref": "${{ github.sha }}", "persist-credentials": "false"}
+    assert step["env"] == {
+        "MODULE_PRIVATE_KEY": "${{ secrets.MODULE_SIGNING_PRIVATE_KEY_V2 }}",
+        "MODULE_KEY_PASSPHRASE": "${{ secrets.MODULE_SIGNING_PRIVATE_KEY_PASSPHRASE_V2 }}",
+        "EXPECTED_PUBLIC_KEY_SHA256": "${{ vars.MODULE_SIGNING_PUBLIC_KEY_SHA256 }}",
+    }
+
+
+@pytest.mark.parametrize("case", ("valid", "wrong-key", "wrong-pin"))
+def test_replacement_key_preflight_checks_disposable_keys(tmp_path: Path, case: str) -> None:
+    key = Ed25519PrivateKey.generate()
+    public = key.public_key()
+    public_der = public.public_bytes(serialization.Encoding.DER, serialization.PublicFormat.SubjectPublicKeyInfo)
+    public_pem = public.public_bytes(serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo)
+    private = Ed25519PrivateKey.generate() if case == "wrong-key" else key
+    passphrase = b"temporary test passphrase"
+    private_pem = private.private_bytes(
+        serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.BestAvailableEncryption(passphrase)
+    )
+    public_key = tmp_path / "ci/module-signing-public-next.pem"
+    public_key.parent.mkdir()
+    public_key.write_bytes(public_pem)
+    runner_temp = tmp_path / "runner"
+    runner_temp.mkdir()
+    fingerprint = "0" * 64 if case == "wrong-pin" else hashlib.sha256(public_der).hexdigest()
+    step = _workflow()["jobs"]["key-preflight"]["steps"][-1]
+    result = subprocess.run(
+        ["bash", "-c", step["run"]],
+        cwd=tmp_path,
+        env={
+            "PATH": os.environ["PATH"],
+            "MODULE_PRIVATE_KEY": private_pem.decode(),
+            "MODULE_KEY_PASSPHRASE": passphrase.decode(),
+            "EXPECTED_PUBLIC_KEY_SHA256": fingerprint,
+            "GITHUB_SHA": "1" * 40,
+            "RUNNER_TEMP": str(runner_temp),
+        },
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert public_key.read_bytes() == public_pem
+    assert not any(runner_temp.iterdir())
+    assert (result.returncode == 0) == (case == "valid"), result.stdout + result.stderr
 
 
 def test_pr_approval_cannot_write_signatures() -> None:
