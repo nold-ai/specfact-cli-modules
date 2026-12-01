@@ -64,3 +64,11 @@ requirements:
           node_id: tests/unit/workflows/test_native_pre_commit_hook.py::test_container_output_symlink_never_reaches_host_file
         intent: Bar links from the container output and retained report paths.
         observable: Symlinked evidence is rejected and the linked sentinel stays untouched.
+      - case_id: SIGNING-NATIVE-PRE-COMMIT-ENFORCEMENT
+        scenario_id: independent-staged-review-in-the-ordinary-local-hook
+        method: test
+        selector:
+          runner: pytest
+          node_id: tests/unit/workflows/test_native_pre_commit_hook.py::test_explicit_enforcement_modes_keep_existing_gate
+        intent: Preserve explicit policies outside the native changed-line route.
+        observable: Both full and shadow run the existing configured gate with a local image registered.

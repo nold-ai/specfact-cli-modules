@@ -319,7 +319,8 @@ run_code_review_gate() {
   local native_image
   native_image=$(git config --local --get specfact.nativeReviewImage || true)
   local deferral="${SPECFACT_CODE_REVIEW_DEFER_TO_CI:-}"
-  if [[ -n "${native_image}" || -n "${SPECFACT_CODE_REVIEW_NATIVE_IMAGE:-}" ]]; then
+  local enforcement="${SPECFACT_CODE_REVIEW_ENFORCEMENT:-changed}"
+  if [[ "${enforcement}" == "changed" && ( -n "${native_image}" || -n "${SPECFACT_CODE_REVIEW_NATIVE_IMAGE:-}" ) ]]; then
     if [[ -n "${deferral}" ]]; then
       error "Choose either independent local native review or the approved hosted deferral."
       exit 1
@@ -381,7 +382,6 @@ run_code_review_gate() {
     return
   fi
 
-  local enforcement="${SPECFACT_CODE_REVIEW_ENFORCEMENT:-changed}"
   info "📦 Block 2 — stage 2/3: code review — running \`hatch run python scripts/pre_commit_code_review.py\` (${#review_array[@]} path(s), enforcement=${enforcement})"
   if hatch run python scripts/pre_commit_code_review.py "${review_array[@]}"; then
     success "✅ Block 2 — stage 2/3: code review gate passed"

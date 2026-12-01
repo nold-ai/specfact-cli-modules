@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 import subprocess
 from pathlib import Path
 
@@ -78,3 +79,32 @@ def test_container_output_symlink_never_reaches_host_file(tmp_path: Path, filena
     assert expected in result.stderr
     assert sentinel_text not in result.stdout + result.stderr
     assert sentinel.read_text() == sentinel_text
+
+
+@pytest.mark.parametrize("mode", ["full", "shadow"])
+def test_explicit_enforcement_modes_keep_existing_gate(tmp_path: Path, mode: str) -> None:
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+    subprocess.run(
+        ["git", "config", "--local", "specfact.nativeReviewImage", "sha256:" + "1" * 64],
+        cwd=tmp_path,
+        check=True,
+    )
+    script = (REPO_ROOT / "scripts/pre-commit-quality-checks.sh").read_text().rsplit('main "$@"', 1)[0]
+    recipe = (
+        script
+        + """
+hatch() { printf '%s\\n' "$*"; }
+staged_review_gate_files() { printf '%s\\n' 'tests/unit/workflows/test_native_pre_commit_hook.py'; }
+run_code_review_gate
+"""
+    )
+    result = subprocess.run(
+        ["bash", "-c", recipe],
+        cwd=tmp_path,
+        env={"PATH": os.environ["PATH"], "SPECFACT_CODE_REVIEW_ENFORCEMENT": mode},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "run python scripts/pre_commit_code_review.py" in result.stdout

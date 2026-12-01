@@ -174,14 +174,13 @@ git show "$dev:packages/specfact-code-review/src/specfact_code_review/resources/
 git show "$dev:.github/patches/crosshair-0.0.109-native-review.patch" > "$build_context/crosshair.patch"
 git show "$dev:tests/fixtures/portable-runtime/hatch-bootstrap-companion/hatch.toml" > "$build_context/hatch-bootstrap.toml"
 docker build --platform linux/amd64 --build-arg "DEV_REV=$dev" \
-  --tag specfact-native-commit-review:dev "$build_context"
-image=$(docker image inspect specfact-native-commit-review:dev --format '{{.Id}}')
-git config --local specfact.nativeReviewImage "$image"
+  --iidfile "$build_context/image-id" --tag specfact-native-commit-review:dev "$build_context"
+git config --local specfact.nativeReviewImage "$(cat "$build_context/image-id")"
 ```
 
 The recipe pins the Docker Official Python base image and records the protected Dev commit as the image revision. It uses the hosted analyzer pins and verifies the CrossHair patch inputs and outputs. The published CLI installs the signed Code Review 0.51.2 reviewer from the official marketplace. The build also fetches the protected Hatch fixture wheels for offline review. Record the image ID with commit evidence.
 
-The image registration lives in local Git configuration outside the staged tree. An environment override must match that registration. The network-disabled runner receives a disposable copy of the exact staged subject. It writes the independent result to `.specfact/reports/native-pre-commit-review.json`. Git signs the commit after the ordinary hooks pass.
+The independent image is used with the default changed-line policy. Explicit full and shadow modes use the existing review route. The image registration lives in local Git configuration outside the staged tree. An environment override must match that registration. The network-disabled runner receives a disposable copy of the exact staged subject. It writes the independent result to `.specfact/reports/native-pre-commit-review.json`. Git signs the commit after the ordinary hooks pass.
 
 ## Rotation Procedure
 

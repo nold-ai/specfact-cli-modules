@@ -19,3 +19,8 @@ The hook SHALL run the protected Dev controller and signed hosted reviewer on th
 
 - **WHEN** an image is unregistered, an image override differs from the host registration, or an output path is indirection or an unsupported file
 - **THEN** the hook rejects the image or output before handing it to the runner or reading it on the host.
+
+#### Scenario: An operator chooses a non-default enforcement mode
+
+- **WHEN** an operator explicitly selects full or shadow enforcement
+- **THEN** the hook retains the existing review route and its selected policy.
