@@ -24,3 +24,13 @@ The hook SHALL run the protected Dev controller and signed hosted reviewer on th
 
 - **WHEN** an operator explicitly selects full or shadow enforcement
 - **THEN** the hook retains the existing review route and its selected policy.
+
+#### Scenario: The host Docker configuration contains proxy settings
+
+- **WHEN** Docker is configured to inject container proxy environment variables
+- **THEN** the runner explicitly overrides the proxy values before the candidate can execute.
+
+#### Scenario: Image provisioning fails
+
+- **WHEN** the operator cannot build the image or read a valid image ID
+- **THEN** the published registration command preserves the current host Git setting.

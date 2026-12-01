@@ -108,3 +108,37 @@ run_code_review_gate
     )
     assert result.returncode == 0, result.stdout + result.stderr
     assert "run python scripts/pre_commit_code_review.py" in result.stdout
+
+
+@pytest.mark.parametrize("protocol", ["http", "https", "ftp", "no", "all"])
+def test_native_runner_overrides_docker_proxy_defaults(protocol: str) -> None:
+    script = (REPO_ROOT / "scripts/pre_commit_native_review.sh").read_text()
+    cleared = next(line for line in script.splitlines() if line.strip().startswith("unset HTTP_PROXY ")).split()[1:]
+    for variable in (f"{protocol}_proxy", f"{protocol.upper()}_PROXY"):
+        assert f"--env {variable}=" in script
+        assert variable in cleared
+
+
+def test_runbook_keeps_registered_image_when_build_fails(tmp_path: Path) -> None:
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+    desired_image = "sha256:" + "1" * 64
+    key = "specfact.nativeReviewImage"
+    subprocess.run(["git", "config", "--local", key, desired_image], cwd=tmp_path, check=True)
+    docs = (REPO_ROOT / "docs/authoring/module-signing.md").read_text()
+    section = docs.split("#### Provision an independent local review image", 1)[1]
+    command = section.split("```bash\n", 1)[1].split("```", 1)[0]
+    fixture = """
+git() {
+  case "$1" in
+    rev-parse|show) printf '%s\\n' fixture ;;
+    *) command git "$@" ;;
+  esac
+}
+docker() { return 7; }
+"""
+    result = subprocess.run(
+        ["bash", "-c", fixture + command], cwd=tmp_path, capture_output=True, text=True, check=False
+    )
+    assert result.returncode == 7
+    registered = subprocess.check_output(["git", "config", "--local", "--get", key], cwd=tmp_path, text=True)
+    assert registered.strip() == desired_image

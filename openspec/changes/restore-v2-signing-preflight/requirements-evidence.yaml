@@ -72,3 +72,19 @@ requirements:
           node_id: tests/unit/workflows/test_native_pre_commit_hook.py::test_explicit_enforcement_modes_keep_existing_gate
         intent: Preserve explicit policies outside the native changed-line route.
         observable: Both full and shadow run the existing configured gate with a local image registered.
+      - case_id: SIGNING-NATIVE-PRE-COMMIT-PROXY
+        scenario_id: independent-staged-review-in-the-ordinary-local-hook
+        method: test
+        selector:
+          runner: pytest
+          node_id: tests/unit/workflows/test_native_pre_commit_hook.py::test_native_runner_overrides_docker_proxy_defaults
+        intent: Keep Docker client proxy configuration out of the candidate environment.
+        observable: Each Docker proxy variable is explicitly overridden in both cases.
+      - case_id: SIGNING-NATIVE-PRE-COMMIT-REGISTRATION-FAILURE
+        scenario_id: independent-staged-review-in-the-ordinary-local-hook
+        method: test
+        selector:
+          runner: pytest
+          node_id: tests/unit/workflows/test_native_pre_commit_hook.py::test_runbook_keeps_registered_image_when_build_fails
+        intent: Retain a working image registration if provisioning fails.
+        observable: A failed Docker build returns failure and preserves the previous Git setting.

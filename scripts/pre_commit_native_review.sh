@@ -48,12 +48,15 @@ mkdir "$scratch/output"
 result=0
 docker run --rm --pull never --platform linux/amd64 --read-only --cap-drop ALL --network none \
   --security-opt no-new-privileges --tmpfs /tmp:rw,exec,nosuid,nodev \
+  --env HTTP_PROXY= --env http_proxy= --env HTTPS_PROXY= --env https_proxy= \
+  --env FTP_PROXY= --env ftp_proxy= --env ALL_PROXY= --env all_proxy= --env NO_PROXY= --env no_proxy= \
   --user "$(id -u):$(id -g)" \
   --mount "type=bind,source=$scratch/subject,target=/review/subject" \
   --mount "type=bind,source=$scratch/output,target=/review/output" \
   --mount "type=bind,source=$scratch/native_pr_review.py,target=/review/native_pr_review.py,readonly" \
   --workdir /tmp --entrypoint /bin/bash "$image" --noprofile --norc -c '
     set -euo pipefail
+    unset HTTP_PROXY http_proxy HTTPS_PROXY https_proxy FTP_PROXY ftp_proxy ALL_PROXY all_proxy NO_PROXY no_proxy
     export HOME=/tmp/review-home USER=review PYTHONDONTWRITEBYTECODE=1
     export PIP_NO_INDEX=1 PIP_FIND_LINKS=/opt/review-wheels PIP_DISABLE_PIP_VERSION_CHECK=1
     export SEMGREP_SEND_METRICS=off SEMGREP_ENABLE_VERSION_CHECK=0
