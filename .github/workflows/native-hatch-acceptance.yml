@@ -1,0 +1,165 @@
+# yaml-language-server: $schema=https://json.schemastore.org/github-workflow.json
+name: native-hatch-acceptance
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  native-hatch:
+    if: >-
+      github.repository == 'nold-ai/specfact-cli-modules' &&
+      ((github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.base.repo.full_name == github.repository) ||
+      (github.event_name == 'push' && github.ref_protected &&
+      (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/dev')))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Checkout exact head
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Set up project Python
+        id: project-python
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: "3.11.15"
+      - name: Set up controller Python
+        id: controller-python
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: "3.12.13"
+      - name: Install pinned native Hatch
+        id: hatch
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m pip install hatch==1.18.1
+          echo "executable=$(command -v hatch)" >> "$GITHUB_OUTPUT"
+      - name: Resolve paired core for candidate tests
+        id: candidate-core
+        shell: bash
+        env:
+          CANDIDATE_BRANCH: ${{ github.head_ref || github.ref_name }}
+          EVENT_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT_BASE" = "209b4ed835187ea857d1fa847abdd351f6f6232a" ]; then
+            echo "commit=4ebf165da309f61342287b11d219834e37f4cea0" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          ref="refs/heads/$CANDIDATE_BRANCH"
+          git check-ref-format "$ref"
+          if remote_ref=$(git ls-remote --exit-code --heads https://github.com/nold-ai/specfact-cli.git "$ref"); then
+            read -r commit resolved_ref <<< "$remote_ref"
+            [[ "$commit" =~ ^[0-9a-f]{40}$ && "$resolved_ref" == "$ref" ]]
+            echo "commit=$commit" >> "$GITHUB_OUTPUT"
+          else
+            result=$?
+            if [ "$result" -ne 2 ]; then
+              exit "$result"
+            fi
+          fi
+      - name: Checkout paired core for candidate tests
+        if: steps.candidate-core.outputs.commit != ''
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        with:
+          repository: nold-ai/specfact-cli
+          ref: ${{ steps.candidate-core.outputs.commit }}
+          path: specfact-cli
+          persist-credentials: false
+      - name: Bootstrap repository Hatch environment serially
+        shell: bash
+        env:
+          SPECFACT_CLI_REPO: ${{ steps.candidate-core.outputs.commit != '' && format('{0}/specfact-cli', github.workspace) || '' }}
+        run: |
+          set -euo pipefail
+          sterile="$RUNNER_TEMP/native-hatch-home"
+          mkdir -m 0700 "$sterile"
+          printf '%s\n' 'typer==0.27.0' > "$sterile/controller-constraints.txt"
+          if [ -z "$SPECFACT_CLI_REPO" ]; then
+            export PIP_CONSTRAINT="$sterile/controller-constraints.txt"
+          fi
+          project_env=(env -i "HOME=$sterile" "TMPDIR=$RUNNER_TEMP" "PATH=$PATH"
+            "SPECFACT_CLI_REPO=$SPECFACT_CLI_REPO" "PIP_CONSTRAINT=${PIP_CONSTRAINT:-}")
+          "${project_env[@]}" hatch run python -m pip --version
+          "${project_env[@]}" hatch run dev-deps
+      - name: Run mapped native Hatch acceptance
+        env:
+          SPECFACT_HATCH_PROJECT_PYTHON: ${{ steps.project-python.outputs.python-path }}
+          SPECFACT_HATCH_EXECUTABLE: ${{ steps.hatch.outputs.executable }}
+          SPECFACT_HATCH_PROOF_WORKSPACE: ${{ runner.temp }}/native-hatch-proof
+          NATIVE_HATCH_JUNIT: ${{ runner.temp }}/native-hatch-acceptance/junit.xml
+        run: |
+          env -i HOME="$RUNNER_TEMP/native-hatch-home" TMPDIR="$RUNNER_TEMP" PATH="$PATH" \
+            SPECFACT_HATCH_PROJECT_PYTHON="$SPECFACT_HATCH_PROJECT_PYTHON" \
+            SPECFACT_HATCH_EXECUTABLE="$SPECFACT_HATCH_EXECUTABLE" \
+            SPECFACT_HATCH_PROOF_WORKSPACE="$SPECFACT_HATCH_PROOF_WORKSPACE" \
+            NATIVE_HATCH_JUNIT="$NATIVE_HATCH_JUNIT" hatch run python - <<'PY'
+          import os
+          import subprocess
+          import sys
+          import xml.etree.ElementTree as ET
+          from pathlib import Path
+
+          import yaml
+
+          mapping = Path("openspec/changes/code-review-17-project-runtime-bootstrap/requirements-evidence.yaml")
+          if not mapping.is_file():
+              archived = list(Path("openspec/changes/archive").glob(
+                  "*-code-review-17-project-runtime-bootstrap/requirements-evidence.yaml"
+              ))
+              if len(archived) != 1:
+                  raise SystemExit("Native acceptance mapping needs exactly one active or archived source")
+              mapping = archived[0]
+          requirements = yaml.safe_load(mapping.read_text())["requirements"]
+          selectors = [
+              case["selector"]["node_id"]
+              for requirement in requirements.values()
+              for case in requirement.get("verification_cases", [])
+              if case.get("method") == "test" and case.get("selector", {}).get("runner") == "pytest"
+          ]
+          if not selectors or any(not isinstance(item, str) or not item for item in selectors):
+              raise SystemExit("Native acceptance mapping must contain nonempty pytest selectors")
+          if len(set(selectors)) != len(selectors):
+              raise SystemExit("Native acceptance mapping contains duplicate selectors")
+          report = Path(os.environ["NATIVE_HATCH_JUNIT"])
+          report.parent.mkdir(parents=True, exist_ok=True)
+          if report.exists():
+              raise SystemExit("Native acceptance report path must be fresh")
+          completed = subprocess.run(
+              [sys.executable, "-m", "pytest", *selectors,
+               "-o", "addopts=-ra -q --import-mode=importlib",
+               "-o", "junit_family=xunit1", "--junitxml", str(report)],
+              check=False,
+          )
+          if completed.returncode != 0 or not report.is_file():
+              raise SystemExit("Native acceptance pytest failed or produced no report")
+          result = ET.parse(report).getroot()
+          if result.tag not in {"testsuite", "testsuites"}:
+              raise SystemExit("Native acceptance report has an invalid root")
+          if any(element.tag in {"skipped", "failure", "error"} for element in result.iter()):
+              raise SystemExit("Native acceptance report contains an unsuccessful outcome")
+          observed = []
+          for case in result.iter("testcase"):
+              properties = case.findall("./properties/property[@name='specfact.selector']")
+              if len(properties) != 1 or not properties[0].get("value"):
+                  raise SystemExit("Each testcase must report exactly one selector property")
+              observed.append(properties[0].get("value"))
+          if len(observed) != len(selectors) or set(observed) != set(selectors):
+              raise SystemExit("Native acceptance report does not match the exact mapped selectors")
+          PY
+      - name: Upload native Hatch acceptance evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: native-hatch-acceptance
+          path: |
+            ${{ runner.temp }}/native-hatch-acceptance/junit.xml
+            ${{ runner.temp }}/native-hatch-proof/receipt.json
+          if-no-files-found: error

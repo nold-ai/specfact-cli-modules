@@ -1,0 +1,184 @@
+--- a/crosshair/core.py
++++ b/crosshair/core.py
+@@ -476,15 +476,20 @@
+                 return_annotation=object
+             )  # make return types compatible (& use __new__'s return)
+             applicable_sigs.append(sig)
+-    if len(applicable_sigs) == 0:
+-        return inspect.Signature([])
+-    if len(applicable_sigs) == 2:
+-        sig = dynamic_typing.intersect_signatures(*applicable_sigs)
+-    else:
+-        sig = applicable_sigs[0]
+-    # strip first argument ("self" or "cls")
+-    newparams = list(sig.parameters.values())[1:]
+-    return sig.replace(parameters=newparams)
++    bound_sigs = []
++    for sig in applicable_sigs:
++        params = list(sig.parameters.values())
++        if params and params[0].kind in (
++            inspect.Parameter.POSITIONAL_ONLY,
++            inspect.Parameter.POSITIONAL_OR_KEYWORD,
++        ):
++            params = params[1:]
++        bound_sigs.append(sig.replace(parameters=params))
++    if not bound_sigs:
++        return inspect.Signature()
++    if len(bound_sigs) == 2:
++        return dynamic_typing.intersect_signatures(*bound_sigs)
++    return bound_sigs[0]
+
+
+ _TYPE_HINTS = IdKeyedDict()
+@@ -725,6 +730,16 @@
+             type_var_bindings = dict(zip(origin.__type_params__, type_args))
+             unified = dynamic_typing.realize(origin.__value__, type_var_bindings)
+             return proxy_for_type(unified, varname, allow_subtypes)
++
++        # Enumerate Literal alternatives as concrete branches, like enum members.
++        if typing.get_origin(typ) is typing.Literal:
++            values = typing.get_args(typ)
++            if not values:
++                raise IgnoreAttempt("No values for Literal")
++            for index, value in enumerate(values[:-1]):
++                if space.smt_fork(desc=f"choose_literal_{varname}_{index}"):
++                    return value
++            return values[-1]
+
+         # special cases
+         if isinstance(typ, type) and issubclass(typ, enum.Enum):
+--- a/crosshair/dynamic_typing.py
++++ b/crosshair/dynamic_typing.py
+@@ -340,7 +340,8 @@
+     else:
+         out_return_annotation = sig2.return_annotation
+     result = Signature(
+-        parameters=list(out_params.values()), return_annotation=out_return_annotation
++        parameters=sorted(out_params.values(), key=lambda param: param.kind),
++        return_annotation=out_return_annotation
+     )
+     debug("Combined __init__ and __new__ signatures", sig1, "and", sig2, "into", result)
+     return result
+--- a/crosshair/main.py
++++ b/crosshair/main.py
+@@ -1,4 +1,5 @@
+ import argparse
++from contextlib import contextmanager, redirect_stdout
+ import enum
+ import linecache
+ import os.path
+@@ -834,31 +835,47 @@
+     from crosshair.lsp_server import create_lsp_server  # (defer import for performance)
+
+     cast(Callable[[], NoReturn], create_lsp_server(options).start_io)()
++
++
++@contextmanager
++def _subject_cli_argv(targets: List[str]):
++    if len(targets) != 1 or not targets[0].endswith(".py"):
++        yield
++        return
++    analyzer_argv = sys.argv
++    sys.argv = [targets[0]]
++    try:
++        yield
++    finally:
++        sys.argv = analyzer_argv
+
+
+ def check(
+     args: argparse.Namespace, options: AnalysisOptionSet, stdout: TextIO, stderr: TextIO
+ ) -> int:
+     any_problems = False
+-    entities = checked_load(args.target, stderr)
+-    if isinstance(entities, int):
+-        return entities
+-    full_options = DEFAULT_OPTIONS.overlay(report_verbose=False).overlay(options)
+-    checkables = [c for e in entities for c in analyze_any(e, options)]
+-    if not checkables:
+-        extra_help = ""
+-        if full_options.analysis_kind == [AnalysisKind.asserts]:
+-            extra_help = "\nHINT: Ensure that your functions to analyze lead with assert statements."
+-        print(
+-            "WARNING: Targets found, but contain no checkable functions." + extra_help,
+-            file=stderr,
+-        )
++    with redirect_stdout(stderr), _subject_cli_argv(args.target):
++        entities = checked_load(args.target, stderr)
++        if isinstance(entities, int):
++            return entities
++        full_options = DEFAULT_OPTIONS.overlay(report_verbose=False).overlay(options)
++        checkables = [c for e in entities for c in analyze_any(e, options)]
++        if not checkables:
++            extra_help = ""
++            if full_options.analysis_kind == [AnalysisKind.asserts]:
++                extra_help = "\nHINT: Ensure that your functions to analyze lead with assert statements."
++            print(
++                "WARNING: Targets found, but contain no checkable functions." + extra_help,
++                file=stderr,
++            )
++        messages = run_checkables(checkables)
+
+-    for message in run_checkables(checkables):
++    for message in messages:
+         line = describe_message(message, full_options)
+         if line is None:
+             continue
+-        stdout.write(line + "\n")
++        single_line = line.replace("\\", r"\\").replace("\r", r"\r").replace("\n", r"\n")
++        stdout.write(single_line + "\n")
+         if message.traceback:
+             debug("Traceback for output message:\n", message.traceback)
+         if message.state > MessageType.PRE_UNSAT:
+--- a/crosshair/util.py
++++ b/crosshair/util.py
+@@ -352,6 +352,28 @@
+         result_module = importlib.import_module(module_name)
+
+         return result_module
++
++
++def _load_hyphenated_source(filename, module_name: str) -> types.ModuleType:
++    package, _, stem = module_name.rpartition(".")
++    alias = "_crosshair_" + stem.replace("-", "_")
++    if not alias.isidentifier() or (package and not all(part.isidentifier() for part in package.split("."))):
++        raise ImportError(f"Invalid source module identity: {module_name}")
++    if package:
++        import_module(package)
++    qualified_name = f"{package}.{alias}" if package else alias
++    spec = importlib.util.spec_from_file_location(qualified_name, filename)
++    if spec is None or spec.loader is None or qualified_name in sys.modules:
++        raise ImportError(f"Unable to bind exact source module: {filename}")
++    module = importlib.util.module_from_spec(spec)
++    sys.modules[qualified_name] = module
++    try:
++        with opened_auditwall():
++            spec.loader.exec_module(module)
++    except BaseException:
++        sys.modules.pop(qualified_name, None)
++        raise
++    return module
+
+
+ def load_file(filename: str) -> types.ModuleType:
+@@ -363,6 +385,8 @@
+     try:
+         root_path, module_name = extract_module_from_file(filename)
+         with add_to_pypath(root_path):
++            if "-" in module_name.rpartition(".")[2]:
++                return _load_hyphenated_source(filename, module_name)
+             return import_module(module_name)
+     except Exception as e:
+         raise ErrorDuringImport from e
+--- a/crosshair/register_contract.py
++++ b/crosshair/register_contract.py
+@@ -221,6 +221,9 @@
+     # Weak references are not hashable: REGISTERED_CONTRACTS.get(fn) fails.
+     if isinstance(fn, ReferenceType):
+         return None
++    # Non-hashable descriptors cannot have a dictionary registration.
++    if type(fn).__hash__ is None:
++        return None
+     # Return the registered contract for the function, if any.
+     contract = REGISTERED_CONTRACTS.get(fn)
+     if contract:

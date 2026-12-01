@@ -14,7 +14,7 @@ import zipfile
 from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Any
+from typing import Any, Self
 
 import pytest
 from cryptography.hazmat.primitives import serialization
@@ -705,7 +705,7 @@ def test_prepares_authenticated_bundle_through_closed_native_project_plan(monkey
         def __init__(self, _transport: object) -> None:
             self.request: SimpleNamespace | None = None
 
-        def __enter__(self) -> Session:
+        def __enter__(self) -> Self:
             return self
 
         def __exit__(self, *_args: object) -> None:

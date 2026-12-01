@@ -444,19 +444,13 @@ def test_candidate_review_preserves_only_required_workflow_context(tmp_path, mon
 
 
 def test_workflow_triggers_for_shared_gate_and_public_artifact_inputs():
-    workflow = (Path(__file__).parents[2] / ".github/workflows/capsule-customer-execution.yml").read_text()
-    orchestrator = (Path(__file__).parents[2] / ".github/workflows/pr-orchestrator.yml").read_text()
-    pr_trigger = orchestrator.split("            capsule:", 1)[1].split("      - id: out", 1)[0]
-    assert "  workflow_call:" in workflow
-    assert "  pull_request:" not in workflow
-    for path in (
-        "registry/**",
-        "scripts/link_dev_module.py",
-        "publish_bundle_selection.py",
-        "tests/unit/test_capsule_customer_gate.py",
-        "tests/unit/test_publish_bundle_selection.py",
-    ):
-        assert path in pr_trigger
+    workflow = _orchestrator_workflow()
+    native = workflow["jobs"]["native-review"]
+    assert native["uses"] == "./.github/workflows/native-pr-review.yml"
+    filters = next(step for step in workflow["jobs"]["changes"]["steps"] if step.get("id") == "filter")
+    assert '"**"' in filters["with"]["filters"]
+    assert "paths-ignore" in workflow["on"]["pull_request"]
+    assert "customer-capsules" not in workflow["jobs"]
 
 
 def _orchestrator_workflow():
@@ -467,39 +461,41 @@ def _orchestrator_workflow():
     )
 
 
-def test_required_quality_runs_capsule_assertion_even_after_dependency_failure():
+def test_required_quality_runs_native_assertion_even_after_dependency_failure():
     workflow = _orchestrator_workflow()
     quality = workflow["jobs"]["quality"]
-    assert "customer-capsules" in quality["needs"]
+    assert "native-review" in quality["needs"]
     assert "always()" in quality["if"]
-    assert quality["steps"][0]["name"] == "Require signature and customer capsule prerequisites"
-    assert workflow["jobs"]["customer-capsules"]["uses"] == "./.github/workflows/capsule-customer-execution.yml"
+    assert quality["steps"][0]["name"] == "Require signature prerequisite"
+    assert workflow["jobs"]["native-review"]["uses"] == "./.github/workflows/native-pr-review.yml"
 
 
 @pytest.mark.parametrize(
-    "required,result,signature,expected",
+    "legacy_required,result,signature,expected",
     [
         ("true", "success", "success", 0),
         ("true", "failure", "success", 1),
         ("true", "skipped", "success", 1),
         ("true", "cancelled", "success", 1),
-        ("false", "skipped", "success", 0),
+        ("false", "skipped", "success", 1),
         ("false", "skipped", "failure", 1),
     ],
 )
-def test_quality_prerequisite_step_cannot_turn_capsule_failure_into_success(required, result, signature, expected):
+def test_quality_prerequisite_cannot_waive_native_review(legacy_required, result, signature, expected):
     import subprocess
 
-    step = _orchestrator_workflow()["jobs"]["quality"]["steps"][0]
-    assert step["name"] == "Require signature and customer capsule prerequisites"
-    result = subprocess.run(
-        ["/bin/bash", "-c", step["run"]],
+    steps = _orchestrator_workflow()["jobs"]["quality"]["steps"]
+    signature_step = steps[0]
+    native_step = next(step for step in steps if step.get("name") == "Require independent native review")
+    assert signature_step["name"] == "Require signature prerequisite"
+    completed = subprocess.run(
+        ["/bin/bash", "-c", signature_step["run"] + "\n" + native_step["run"]],
         capture_output=True,
         text=True,
         check=False,
-        env={"CAPSULE_REQUIRED": required, "CAPSULE_RESULT": result, "SIGNATURE_RESULT": signature},
+        env={"CAPSULE_REQUIRED": legacy_required, "NATIVE_REVIEW_RESULT": result, "SIGNATURE_RESULT": signature},
     )
-    assert result.returncode == expected
+    assert completed.returncode == expected
 
 
 def test_minimum_core_smoke_uses_current_authenticated_lock_not_completed_checkpoint():
@@ -566,19 +562,6 @@ def test_public_install_uses_clean_environment_and_explicit_main_marketplace():
     assert "env -i" in workflow
     assert "SPECFACT_MODULES_BRANCH=main" in workflow
     assert '"$CUSTOMER_ROOT/venv/bin/specfact" module install' in workflow
-
-
-def test_capsule_installations_use_compatible_released_core():
-    import yaml
-
-    path = Path(__file__).parents[2] / ".github/workflows/capsule-customer-execution.yml"
-    jobs = yaml.safe_load(path.read_text())["jobs"]
-    for job, step_name in (
-        ("customer", "Prepare fresh customer-owned installation"),
-        ("independent-review", "Install trusted reviewer in its own ordinary-user environment"),
-    ):
-        script = next(step["run"] for step in jobs[job]["steps"] if step.get("name") == step_name)
-        assert "specfact-cli==0.55.4 typer==0.28.0" in script, job
 
 
 def test_candidate_installation_uses_separate_published_registry_snapshot():

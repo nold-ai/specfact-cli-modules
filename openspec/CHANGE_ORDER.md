@@ -3,6 +3,18 @@
 This document is the modules-side source of truth for active OpenSpec work. It
 must be read together with the core repo change order in `nold-ai/specfact-cli`.
 
+## Trusted native repository CI
+
+The protected-main transition promotes the repository CI acceptance in
+[#524](https://github.com/nold-ai/specfact-cli-modules/pull/524) and paired-Core
+routing in [#531](https://github.com/nold-ai/specfact-cli-modules/pull/531).
+The [migration guard](changes/code-review-native-migration-guard/proposal.md),
+[independent native review](changes/code-review-native-pr-ci-transition/proposal.md)
+and [Hatch acceptance](changes/code-review-native-hatch-ci/proposal.md) use the
+existing [change-17 proof](changes/code-review-17-project-runtime-bootstrap/proposal.md).
+The customer runtime and public reviewer adoption order remains change 17,
+then 18, 19, paired Core adoption, and 20.
+
 ## Agentic SDLC adjustments (2026-10-04)
 
 The owner-approved [delivery roadmap](AGENTIC_SDLC_ROADMAP.md) adds bounded compatibility, optional decision-context, ecosystem and calibration stories. It preserves the lean release chain and keeps context-bound assurance opt-in. This section supersedes stale status/dependency wording below. Modules #481 is **In Progress**, with takeover authorized; follow-up fetched issues are Todo. Runtime work is not completed by this planning update. Core #742 tracking is live, but its proposal is not on the fetched core dev base.

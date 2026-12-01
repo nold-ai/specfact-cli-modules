@@ -4,7 +4,7 @@ import json
 import subprocess
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Any, cast
+from typing import Any, Self, cast
 
 import pytest
 from pytest import MonkeyPatch
@@ -760,7 +760,7 @@ def test_native_member_execution_stages_immutable_snapshot_and_uses_closed_plan(
         def __init__(self, _transport: object) -> None:
             self.prepared: SimpleNamespace | None = None
 
-        def __enter__(self) -> Session:
+        def __enter__(self) -> Self:
             return self
 
         def __exit__(self, *_exc: object) -> None:
@@ -959,7 +959,7 @@ def test_native_member_execution_replays_closed_broker_owned_tool_until_complete
         def __init__(self, _transport: object) -> None:
             pass
 
-        def __enter__(self) -> Session:
+        def __enter__(self) -> Self:
             return self
 
         def __exit__(self, *_exc: object) -> None:
@@ -1077,7 +1077,7 @@ def test_native_pytest_starts_managed_analyzer_with_project_origin_results(
         def __init__(self, _transport: object) -> None:
             pass
 
-        def __enter__(self) -> Session:
+        def __enter__(self) -> Self:
             return self
 
         def __exit__(self, *_exc: object) -> None:
