@@ -1,0 +1,17 @@
+{
+  "pull_request": "https://github.com/nold-ai/specfact-cli-modules/pull/537",
+  "module": "nold-ai/specfact-code-review",
+  "version": "0.51.5",
+  "candidate_filename": "registry/candidates/v2-cutover/specfact-code-review-0.51.5.tar.gz",
+  "base": "ae667a1362ebb7e8f424168b830a91754afed06b",
+  "unsigned_tree": "edc92a4828c5f2ed0936ae985a1d94fe2fccb4c7",
+  "unsigned_module_git_tree": "249fb8ccdcddcdd9e597a3d443fe60a92242e47d",
+  "files": 115,
+  "bytes": 13030,
+  "canonical_payload_sha256": "a6a36123114c1cd3642c8455bdbc5dee104862f9419eceeb0a03cfbc78ea5eac",
+  "runtime_sha256": "ad2fadc0f4432c64f5e156aef7b11843cff776229e75f287dc348998dec14131",
+  "runtime_git_blob": "5734814b455fe04206d3c511b61a669642c56742",
+  "unsigned_manifest_sha256": "3eeeb28f17b2c32a080fa1c826b67da417be8f77d89fec3099304653282b7bbc",
+  "trusted_signer_tool_sha256": "5cf522d26756b940768d4d4858996074584b570ab65a810af3bf8d24a64272f7",
+  "public_fingerprint": "68ebe68cd4394c5319b85fe5b021460f3bae411dbfad795782657d0fe005d053"
+}
