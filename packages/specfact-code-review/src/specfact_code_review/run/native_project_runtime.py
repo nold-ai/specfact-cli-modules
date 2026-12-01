@@ -59,6 +59,13 @@ def _identity(metadata: os.stat_result) -> _Identity:
     )
 
 
+def _validate_runtime_file(relative: str, metadata: os.stat_result) -> None:
+    if not stat.S_ISREG(metadata.st_mode):
+        raise ProjectRuntimeError(f"project_native_runtime_special_file:{relative}")
+    if metadata.st_nlink != 1:
+        raise ProjectRuntimeError(f"project_native_runtime_hardlink:{relative}")
+
+
 def _runtime_tree(root: Path, *, exclude_vcs: bool = False) -> dict[str, _TreeEntry]:
     """Capture a bounded, indirection-free tree without following project links."""
     entries: dict[str, _TreeEntry] = {}
@@ -87,10 +94,7 @@ def _runtime_tree(root: Path, *, exclude_vcs: bool = False) -> dict[str, _TreeEn
                 if stat.S_ISDIR(child_metadata.st_mode):
                     pending.append(path)
                     continue
-                if not stat.S_ISREG(child_metadata.st_mode):
-                    raise ProjectRuntimeError(f"project_native_runtime_special_file:{child_relative}")
-                if child_metadata.st_nlink != 1:
-                    raise ProjectRuntimeError(f"project_native_runtime_hardlink:{child_relative}")
+                _validate_runtime_file(child_relative, child_metadata)
                 files += 1
                 total += child_metadata.st_size
                 if files > _MAX_RUNTIME_FILES or total > _MAX_RUNTIME_BYTES:
@@ -1817,6 +1821,63 @@ def _distinct_source_roots(packages: dict[str, set[tuple[str, ...]]]) -> list[st
     return sorted({PurePosixPath(*root).as_posix() for roots in packages.values() for root in roots if root})
 
 
+def _index_owned_source_root(
+    owned_packages: dict[tuple[str, tuple[str, ...]], set[tuple[str, ...]]],
+    owner: str,
+    path: PurePosixPath,
+    root: tuple[str, ...],
+) -> None:
+    owned_packages.setdefault((owner, path.parts[:-1]), set()).add(root)
+    for length in range(1, len(path.parts) - 1):
+        for initializer in ("__init__.py", "__init__.pyi"):
+            owned_packages.setdefault((owner, (*path.parts[:length], initializer)), set()).add(root)
+    if len(owned_packages) > _MAX_RUNTIME_FILES:
+        raise ProjectRuntimeError("project_native_source_root_bounds_exceeded:provide explicit source_roots")
+
+
+def _match_built_python_sources(
+    project: Path,
+    files: Iterator[tuple[PurePosixPath, bytes]],
+    candidates: dict[tuple[str, ...], list[tuple[PurePosixPath, int]]],
+    owners: dict[str, str] | None,
+) -> (
+    tuple[
+        dict[str, set[tuple[str, ...]]],
+        list[tuple[PurePosixPath, bytes]],
+        dict[tuple[str, tuple[str, ...]], set[tuple[str, ...]]] | None,
+    ]
+    | None
+):
+    packages: dict[str, set[tuple[str, ...]]] = {}
+    source_packages: set[str] = set()
+    owned_packages: dict[tuple[str, tuple[str, ...]], set[tuple[str, ...]]] | None = {} if owners is not None else None
+    missing: list[tuple[PurePosixPath, bytes]] = []
+    comparisons = 0
+    for path, payload in files:
+        represented = candidates.get(path.parts, [])
+        if not represented:
+            missing.append((path, payload))
+            continue
+        comparisons += len(represented)
+        if comparisons > _MAX_RUNTIME_FILES:
+            raise ProjectRuntimeError("project_native_source_root_bounds_exceeded:provide explicit source_roots")
+        matches = _matching_source_roots(project, path, payload, represented)
+        if len(matches) != 1:
+            return None
+        owner = owners.get(path.as_posix()) if owners is not None else path.parts[0]
+        if owner is None:
+            return None
+        packages.setdefault(owner, set()).add(matches[0])
+        source_packages.add(path.parts[0])
+        if owned_packages is not None:
+            _index_owned_source_root(owned_packages, owner, path, matches[0])
+    if owners is not None and any(
+        path.parts[0] in source_packages and path.as_posix() not in owners for path, _payload in missing
+    ):
+        return None
+    return packages, missing, owned_packages
+
+
 def _bound_source_roots(
     project: Path,
     wheels: Path,
@@ -1829,39 +1890,11 @@ def _bound_source_roots(
         return []
     candidates = _source_suffix_index(project)
     owners = _installed_python_owners(wheels) if installed and generated_destination is not None else None
-    packages: dict[str, set[tuple[str, ...]]] = {}
-    source_packages: set[str] = set()
-    owned_packages: dict[tuple[str, tuple[str, ...]], set[tuple[str, ...]]] | None = {} if owners is not None else None
-    missing: list[tuple[PurePosixPath, bytes]] = []
-    comparisons = 0
     files = _installed_python_files(wheels) if installed else _wheel_python_files(wheels)
-    for path, payload in files:
-        represented = candidates.get(path.parts, [])
-        if not represented:
-            missing.append((path, payload))
-            continue
-        comparisons += len(represented)
-        if comparisons > _MAX_RUNTIME_FILES:
-            raise ProjectRuntimeError("project_native_source_root_bounds_exceeded:provide explicit source_roots")
-        matches = _matching_source_roots(project, path, payload, represented)
-        if len(matches) != 1:
-            return []
-        owner = owners.get(path.as_posix()) if owners is not None else path.parts[0]
-        if owner is None:
-            return []
-        packages.setdefault(owner, set()).add(matches[0])
-        source_packages.add(path.parts[0])
-        if owned_packages is not None:
-            owned_packages.setdefault((owner, path.parts[:-1]), set()).add(matches[0])
-            for length in range(1, len(path.parts) - 1):
-                owned_packages.setdefault((owner, (*path.parts[:length], "__init__.py")), set()).add(matches[0])
-                owned_packages.setdefault((owner, (*path.parts[:length], "__init__.pyi")), set()).add(matches[0])
-            if len(owned_packages) > _MAX_RUNTIME_FILES:
-                raise ProjectRuntimeError("project_native_source_root_bounds_exceeded:provide explicit source_roots")
-    if owners is not None and any(
-        path.parts[0] in source_packages and path.as_posix() not in owners for path, _payload in missing
-    ):
+    matched = _match_built_python_sources(project, files, candidates, owners)
+    if matched is None:
         return []
+    packages, missing, owned_packages = matched
     generated = _generated_source_files(
         packages, missing, installed=installed, owners=owners, owned_packages=owned_packages
     )
@@ -1870,6 +1903,21 @@ def _bound_source_roots(
     if generated_destination is not None:
         _write_generated_source_files(generated_destination, generated)
     return _distinct_source_roots(packages)
+
+
+def _site_record_row(site: Path, row: list[str]) -> list[str] | None:
+    if len(row) != 3:
+        return row
+    recorded = PurePosixPath(row[0])
+    if not recorded.is_absolute() and ".." not in recorded.parts:
+        return row
+    # RECORD legitimately lists launch scripts outside site-packages.
+    normalized = Path(os.path.abspath(site / row[0]))
+    try:
+        relative_file = normalized.relative_to(Path(os.path.abspath(site)))
+    except ValueError:
+        return None
+    return [relative_file.as_posix(), *row[1:]]
 
 
 def _installed_python_owners(site: Path) -> dict[str, str]:
@@ -1895,15 +1943,9 @@ def _installed_python_owners(site: Path) -> dict[str, str]:
                 rows += 1
                 if rows > _MAX_RUNTIME_FILES:
                     raise ValueError("installation RECORD rows exceed bounds")
-                if len(row) == 3 and (PurePosixPath(row[0]).is_absolute() or ".." in PurePosixPath(row[0]).parts):
-                    # RECORD legitimately lists launch scripts outside site-packages.
-                    normalized = Path(os.path.abspath(site / row[0]))
-                    try:
-                        relative_file = normalized.relative_to(Path(os.path.abspath(site)))
-                    except ValueError:
-                        continue
-                    row = [relative_file.as_posix(), *row[1:]]
-                _record_row(row, files, python_suffixes=(".py", ".pyi"))
+                normalized = _site_record_row(site, row)
+                if normalized is not None:
+                    _record_row(normalized, files, python_suffixes=(".py", ".pyi"))
             for name, digest in files.items():
                 if name in owners or not _verified_record(site / name, digest, site):
                     raise ValueError("installation ownership is ambiguous or changed")

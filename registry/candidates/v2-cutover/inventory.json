@@ -11,11 +11,11 @@
   {
     "module": "nold-ai/specfact-code-review",
     "old_version": "0.49.76",
-    "new_version": "0.51.4",
+    "new_version": "0.51.5",
     "old_archive": "f9d80b6f166c5686fbe92c3fadfd34a546078ae31519b50a210778e7e598c97e",
     "old_tree": "7f194dc7b8c933719bddffc5b0c824e7a22594c0aef7473cf52af988755c7be3",
-    "new_archive": "8f77ee457ca720baba00c53fd1955cc616e14d6db244535a4968f287be033333",
-    "new_tree": "af6bb633f830db5350fc7af96c28e2890e5a4d4e66c12fb6ad069098f8905aac"
+    "new_archive": "cffd6c0de604b0e2f4d9695fef38b403cb96eaf0612fd1726fa57e9c529fd09c",
+    "new_tree": "74071d3c82c92277fecfe6dd6e871fc13e987ee1e8f8f6963e4710a76da8ec38"
   },
   {
     "module": "nold-ai/specfact-codebase",

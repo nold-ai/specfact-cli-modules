@@ -39,7 +39,7 @@
     "packages/specfact-code-review/src/specfact_code_review/run/native_project_manager.py": ["100644", "d6d3eb0603da99216dd1d8f92c508db8364a393e"],
     "packages/specfact-code-review/src/specfact_code_review/run/native_project_pip.py": ["100644", "a2687b248c3f724263f6e71da81320ae2a40883b"],
     "packages/specfact-code-review/src/specfact_code_review/run/native_project_poetry.py": ["100644", "2713dcc41845b305925df0f729093ba4fe89bc0e"],
-    "packages/specfact-code-review/src/specfact_code_review/run/native_project_runtime.py": ["100644", "f1b7baad02ab6801671c102dd822092aa5561ba9"],
+    "packages/specfact-code-review/src/specfact_code_review/run/native_project_runtime.py": ["100644", "5734814b455fe04206d3c511b61a669642c56742"],
     "packages/specfact-code-review/src/specfact_code_review/run/native_project_source.py": ["100644", "5bc2138c06621d7c4901fef0ab3bfd8884dfc099"],
     "packages/specfact-code-review/src/specfact_code_review/run/native_project_uv.py": ["100644", "6bf021a9c95cbffb1017d572aa0c60bc20469071"],
     "packages/specfact-code-review/src/specfact_code_review/run/native_pytest_plugins.py": ["100644", "e05aa4cf2be31556b30487fa1dcbcf7b15e86548"],
@@ -230,6 +230,13 @@
       "path": "tests/host/proof_capsule_deferred_review_ci.py",
       "reviewed_dev_blob": "a968b7a6890e34412f18b744dfcf497eb0052cc7",
       "protected_main_blob": "2ed20a2d55d82321070ac5c2b7b7a40433713fbc"
+    },
+    "code_review_runtime": {
+      "path": "packages/specfact-code-review/src/specfact_code_review/run/native_project_runtime.py",
+      "reviewed_candidate_ref": "e9edacde86f02a99e69a8a89ab7de835bd12f2e7",
+      "previous_blob": "f1b7baad02ab6801671c102dd822092aa5561ba9",
+      "successor_blob": "5734814b455fe04206d3c511b61a669642c56742",
+      "version": "0.51.5"
     }
   }
 }

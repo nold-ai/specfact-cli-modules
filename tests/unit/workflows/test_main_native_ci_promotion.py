@@ -95,6 +95,20 @@ def test_main_freeze_reconciles_exact_recorded_blobs() -> None:
     assert hashlib.sha256(policy_path.read_bytes()).hexdigest() in controller
 
 
+def test_main_freeze_binds_exact_authorized_code_review_runtime() -> None:
+    policy = json.loads((ROOT / "openspec/native-review-policy.json").read_bytes())
+    proof = policy["protected_main_reconciliation"]["code_review_runtime"]
+    assert proof["reviewed_candidate_ref"] == "e9edacde86f02a99e69a8a89ab7de835bd12f2e7"
+    assert proof["version"] == "0.51.5"
+    runtime = "packages/specfact-code-review/src/specfact_code_review/run/native_project_runtime.py"
+    assert proof["path"] == runtime
+    reviewed = _tree_entries(proof["reviewed_candidate_ref"])
+    assert reviewed[runtime] == ["100644", proof["previous_blob"]]
+    actual = subprocess.check_output(["git", "hash-object", runtime], cwd=ROOT, text=True).strip()
+    assert proof["successor_blob"] == actual
+    assert policy["baseline_files"][runtime] == ["100644", actual]
+
+
 def test_future_registry_index_cannot_change_independent_reviewer(tmp_path: Path) -> None:
     checkout = tmp_path / "checkout"
     subprocess.run(["git", "clone", "--quiet", "--shared", "--no-checkout", str(ROOT), str(checkout)], check=True)

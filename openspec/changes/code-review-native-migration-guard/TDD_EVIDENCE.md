@@ -67,3 +67,18 @@ The new workflow-path regression failed with all four frozen paths before
 the fingerprint and manifest update. Afterward the actual scope checker and
 all 24 scope tests passed, including the regression that changes each of the
 four files in turn and requires rejection.
+
+## 1 December 2026 protected-main Code Review successor
+
+The exact `ae667a1362ebb7e8f424168b830a91754afed06b` native review completed
+all ten analyzers and 1,788 tests. Changed-line enforcement rejected three
+functions for complexity: `_runtime_tree` (16), `_bound_source_roots` (23)
+and `_installed_python_owners` (17). The native receipt is retained in
+[the GitHub run](https://github.com/nold-ai/specfact-cli-modules/actions/runs/46670245058/job/142723556567).
+Its SHA-256 is `2b84019409357ff23d9e2d57a8369f82f4f9e651ff6b7190e015ba79f50cce03`.
+
+The authorized successor keeps those paths classified. Its only baseline-entry
+change pins the exact replacement runtime blob against the reviewed 0.51.4
+predecessor. Existing snapshot and ownership checks exercise unchanged behavior,
+including source comparison bounds, generated ancestor binding and installation
+RECORD validation.
