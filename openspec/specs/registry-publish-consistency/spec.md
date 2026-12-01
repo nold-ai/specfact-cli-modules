@@ -1,47 +1,57 @@
 # registry-publish-consistency Specification
 
 ## Purpose
-TBD - created by archiving change registry-republish-outdated-bundles. Update Purpose after archive.
+Define how the official module registry publishes reviewed v2 bundles and preserves the exact bytes of published versions.
+
 ## Requirements
-### Requirement: Publish Workflow Must Include Registry-Outdated Bundles
 
-The modules publish workflow SHALL include any bundle whose manifest version is newer than the selected registry baseline, even if that bundle was not part of the current push diff.
+### Requirement: Production publication requires explicit protected main dispatch
 
-#### Scenario: Changed bundle is published as before
-- **WHEN** a push changes files under `packages/specfact-backlog/`
-- **THEN** the workflow includes `specfact-backlog` in the publish candidate set.
+The publication workflow SHALL run its write-capable job only after manual dispatch on protected `main` with explicit publish consent, the repository publication switch enabled, and the protected `module-signing` environment. The job SHALL prepare a registry PR for review and checks before the main registry changes.
 
-#### Scenario: Outdated bundle is added even when absent from diff
-- **WHEN** a bundle manifest version is greater than the version in the target registry baseline
-- **AND** that bundle is not present in the current push diff
-- **THEN** the workflow still includes that bundle in the publish candidate set
-- **AND** the existing automated registry publish PR is prepared for it.
+#### Scenario: An event lacks publication consent
+- **WHEN** a branch is pushed or a dispatch lacks consent, an enabled switch, or a protected main ref
+- **THEN** the workflow does not run its publishing job
 
-### Requirement: Version Comparison Must Use An Explicit Registry Baseline
+#### Scenario: A maintainer requests publication
+- **WHEN** the protected main dispatch has explicit consent and the publication switch is enabled
+- **THEN** the deployment requires the module-signing environment
+- **AND** the publisher prepares a registry PR for review and normal checks
 
-The modules publish workflow SHALL compare bundle manifest versions against an explicit registry baseline instead of assuming the current checkout reflects the exposed registry state.
+### Requirement: Reviewed V2 candidate bytes are promoted without rebuilding
 
-#### Scenario: Default baseline uses exposed branch registry
-- **WHEN** the workflow runs without an override
-- **THEN** it compares bundle manifest versions against the configured exposed-branch registry baseline
-- **AND** the comparison result drives whether a bundle is considered outdated.
+The workspace SHALL stage the three signed cutover candidates outside the active registry paths. When the selected package version matches a candidate, the publisher SHALL verify the V2 source signature, the candidate inventory and sidecars, and the exact archive member contents before promoting the reviewed bytes. Published versions and artifact destinations SHALL remain immutable.
+
+#### Scenario: A valid candidate is selected
+- **GIVEN** a selected version has a staged V2 candidate matching the signed source
+- **WHEN** the protected publisher prepares the registry update
+- **THEN** the production archive and sidecars match the staged bytes
+- **AND** the updated index binds the same archive SHA-256
+
+#### Scenario: An invalid candidate is selected
+- **WHEN** the selected archive, checksum, signature, or archive member set differs from the verified candidate
+- **THEN** the publisher fails without preparing a registry PR
+
+### Requirement: Dispatch defaults to registry-outdated bundles
+
+An authorized production dispatch without a bundle list SHALL include bundles whose manifest versions are newer than the production registry baseline.
+
+#### Scenario: Outdated bundle is added
+- **WHEN** a dispatch has no bundle list and a manifest version is greater than its version in the production registry
+- **THEN** the publisher includes the bundle in the candidate set
+
+### Requirement: Publication uses the protected main registry baseline
+
+The modules publish workflow SHALL compare bundle manifest versions against the checked-out protected main registry.
 
 #### Scenario: Bundle at registry version is not republished
-- **WHEN** a bundle manifest version is equal to the version in the target registry baseline
-- **THEN** the workflow does not add that bundle solely from the outdated-bundle scan
-- **AND** it remains excluded unless it is otherwise selected by direct change handling.
+- **WHEN** a bundle manifest version matches the production registry version
+- **THEN** the publisher skips that version
 
-#### Scenario: Dev publish compares against dev registry state
-- **WHEN** the workflow runs from the `dev` branch
-- **THEN** it uses `dev` as the effective registry baseline for the outdated-bundle scan
-- **AND** it does not reopen an automated publish PR solely because `main` is behind `dev`.
+### Requirement: Registry PRs report bundle selection reasons
 
-### Requirement: Automated Publish PR Must Report Why A Bundle Was Included
+The automated registry publish PR SHALL record whether a bundle was explicitly requested or its manifest was newer than the production registry baseline.
 
-The automated registry publish PR flow SHALL distinguish bundles selected from the current diff from bundles selected to repair stale registry state.
-
-#### Scenario: Workflow logs inclusion reason
-- **WHEN** the workflow resolves the final publish bundle set
-- **THEN** it records whether each bundle was selected because it changed in the push, because the registry was outdated, or both
-- **AND** maintainers can see why the auto publish PR was opened.
-
+#### Scenario: Workflow reports inclusion reasons
+- **WHEN** the workflow prepares a registry PR
+- **THEN** maintainers can see the reason for inclusion of each selected bundle
