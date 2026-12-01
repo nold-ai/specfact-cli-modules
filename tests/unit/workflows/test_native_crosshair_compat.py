@@ -121,7 +121,7 @@ def test_native_crosshair_analyzes_exact_promotion_sources(isolated_crosshair: P
         env={**os.environ, "PYTHONPATH": os.pathsep.join(map(str, paths))},
         capture_output=True,
         check=False,
-        timeout=120,
+        timeout=240 if relative == "scripts/generate-command-overview.py" else 120,
     )
     assert result.returncode == 0 or (result.returncode == 1 and result.stdout.strip()), result.stderr
 

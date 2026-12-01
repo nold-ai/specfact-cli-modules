@@ -65,3 +65,8 @@ The same scope checker SHALL run through local mandatory checks and an independe
 - **THEN** it accepts only the recorded protected-main mode and blob identities and the explicitly promoted reviewed compatibility fixtures
 - **AND** a later edit or addition under a frozen surface is rejected while retirement deletions stay allowed
 - **AND** the authorized Code Review 0.51.5 successor pins only the exact replacement native runtime blob, records its reviewed 0.51.4 predecessor and preserves source ownership, file limits and fail-closed behavior
+
+#### Scenario: Reconcile exact protected-main full quality fixtures
+- **WHEN** the protected-main promotion includes the sealed Code Review bridge and retains reviewed historical compatibility coverage
+- **THEN** the managed uv builder pins the exact protected Dev bridge and rejects substituted source and binary bytes
+- **AND** the scope checker admits only the exact reviewed builder and historical projection fixture blobs, preserving all other classifications and pins

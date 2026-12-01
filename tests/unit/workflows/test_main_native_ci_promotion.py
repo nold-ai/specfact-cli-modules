@@ -109,6 +109,18 @@ def test_main_freeze_binds_exact_authorized_code_review_runtime() -> None:
     assert policy["baseline_files"][runtime] == ["100644", actual]
 
 
+def test_main_freeze_binds_exact_historical_projection_fixture() -> None:
+    policy = json.loads((ROOT / "openspec/native-review-policy.json").read_bytes())
+    proof = policy["protected_main_reconciliation"]["capsule_projection_fixture"]
+    fixture = "tests/unit/test_capsule_review_projection.py"
+    assert proof["path"] == fixture
+    assert _tree_entries(BASE)[fixture] == ["100644", proof["previous_main_blob"]]
+    assert _tree_entries(REVIEWED_DEV)[fixture] == ["100644", proof["reviewed_dev_blob"]]
+    actual = subprocess.check_output(["git", "hash-object", fixture], cwd=ROOT, text=True).strip()
+    assert proof["protected_main_blob"] == actual
+    assert policy["baseline_files"][fixture] == ["100644", actual]
+
+
 def test_future_registry_index_cannot_change_independent_reviewer(tmp_path: Path) -> None:
     checkout = tmp_path / "checkout"
     subprocess.run(["git", "clone", "--quiet", "--shared", "--no-checkout", str(ROOT), str(checkout)], check=True)

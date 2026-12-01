@@ -223,3 +223,22 @@ The actual Linux receipt measured Project bridge/import at 61.55%. No omitted re
 The full local Code Review follow-up reached all ten native analyzers and 1,774 passing tests. It reduced shared tests to a single unsealed fixture nesting issue, fixed by flattening mutually exclusive ownership variants without changing assertions. The existing released Radon/KISS and Pylint checks found no blocking result for that helper or the added Project file. All 130 native runtime tests passed after the fixture change. Sealed source and thresholds are unchanged.
 
 The local exact replay of `1136deffccd8888508738b70b5369a474485d34a` detected that Semgrep 1.144.0 cannot parse the proposed `match` form in the test fixture. The fixture now uses flat early-return branches with the same variants, data and assertions. All 130 native runtime tests passed, and direct runs of both released Semgrep policies and released Radon completed on the two changed test files without incomplete evidence or new blocking findings.
+
+## 1 December 2026 protected-main full quality reconciliation
+
+The exact signed head `35a6bbc1b20998373060f2ee34b885da57f117e7` passed
+independent Linux review with 1,789 tests. Its required full Python 3.11 quality
+lane then exposed ten compatibility failures: four synthetic official layout
+fixtures hit the paired Core release cutoff, five historical projection cases
+asserted a stale reviewer or diagnostic shape, and one managed uv substitution
+test failed before substitution because the builder and sealed bridge were
+pinned to different reviewed revisions.
+[Exact hosted RED](https://github.com/nold-ai/specfact-cli-modules/actions/runs/46725361698/job/142934751101)
+
+Python 3.13.18 Linux also terminated the command-overview CrossHair regression
+at its prior 120-second wall limit with no tool output. The same pinned
+CrossHair 0.0.109 test passed on isolated Darwin Python 3.13.14 in 25.40
+seconds. That is a local comparator, while the hosted timeout establishes
+the need for a larger generator-only hard deadline. Analysis inputs,
+per-path limits and assertions stay the same.
+[Exact hosted 3.13 timeout](https://github.com/nold-ai/specfact-cli-modules/actions/runs/46725361698/job/142934750507)

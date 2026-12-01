@@ -80,6 +80,15 @@ def test_build_command_is_locked_offline_and_private(tmp_path: Path) -> None:
     assert environment["CARGO_NET_OFFLINE"] == "true"
 
 
+def test_sealed_managed_uv_bridge_matches_reviewed_pin(tmp_path: Path) -> None:
+    builder.validate_reviewed_inputs(builder.PATCH, builder.BRIDGE)
+    substituted = tmp_path / "uv_managed.rs"
+    substituted.write_bytes(builder.BRIDGE.read_bytes() + b"\n")
+
+    with pytest.raises(ValueError, match="reviewed bridge"):
+        builder.validate_reviewed_inputs(builder.PATCH, substituted)
+
+
 def test_candidate_admission_rejects_substituted_binary_before_copy(tmp_path: Path, upstream: Path):
     binary = tmp_path / "uv"
     binary.write_bytes(b"signed fixture")

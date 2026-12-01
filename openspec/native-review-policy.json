@@ -78,7 +78,7 @@
     "packages/specfact-code-review/src/specfact_code_review/run/toolchain.py": ["100644", "d4dbf0e065c93def7e46959f09c71eb3b7200a13"],
     "scripts/assemble_macos_native_capsule.py": ["100644", "e2f6cc97491359cb3e128f44ea81e9a5ff30b0a5"],
     "scripts/build_macos_managed_git.py": ["100644", "25b17df76eaa59872d1dd6387a285b4f5cc7bb1a"],
-    "scripts/build_macos_managed_uv.py": ["100644", "2356f0c721d28af80cad3eab9552072b20dd5ac2"],
+    "scripts/build_macos_managed_uv.py": ["100644", "e36771c1a82bba439c8177e4cc9f5bbb42492a2b"],
     "scripts/build_macos_native_capsule.py": ["100644", "67c23a02003d8a831b8cafbc265975b9b9edfb4d"],
     "scripts/capsule_customer_gate.py": ["100644", "7b877df7cd6257faff43ef2992f5f76bd3ec7cc3"],
     "scripts/capsule_profile_summary.py": ["100644", "6ba7081f51a1a9e11467a98c218784e7a7271377"],
@@ -179,7 +179,7 @@
     "tests/unit/test_capsule_profile_summary.py": ["100644", "693888c42c82ff0c05b7849c49fc3fd4fafdf6ab"],
     "tests/unit/test_capsule_proof_contexts.py": ["100644", "407bb58c244b198b5e9afdb3a02c109081ae28ec"],
     "tests/unit/test_capsule_refresh_lock.py": ["100644", "72d68cd5088c6e982200a1ff408e2c10b1112209"],
-    "tests/unit/test_capsule_review_projection.py": ["100644", "a3304fee009e3157bee192d2506f1c0fb33dddf7"],
+    "tests/unit/test_capsule_review_projection.py": ["100644", "c87dafb8ff9b4e4e00446213759925446665ee3c"],
     "tests/unit/test_external_capsule_corpus.py": ["100644", "0c4d668b209e39ba3052900ea748cd8882897612"],
     "tests/unit/test_macos_capsule_candidate.py": ["100644", "9ba838c2186808e2745039c1c80b83f9f22ad0d0"],
     "tests/unit/test_native_capsule_cache.py": ["100644", "ede75440fe1d4c948fd0d43225d0819dfa4bddea"]
@@ -191,7 +191,6 @@
       ".github/workflows/capsule-customer-execution.yml",
       ".github/workflows/code-review-macos-boundary.yml",
       "scripts/assemble_macos_native_capsule.py",
-      "scripts/build_macos_managed_uv.py",
       "scripts/build_macos_native_capsule.py",
       "scripts/capsule_customer_gate.py",
       "scripts/check_macos_boundary_ci_receipts.py",
@@ -212,10 +211,10 @@
       "scripts/native_analyzer_inputs/requirements.in",
       "tests/unit/test_build_macos_native_capsule.py",
       "tests/unit/test_capsule_deferred_review_ci.py",
-      "tests/unit/test_capsule_review_projection.py",
       "tests/unit/test_external_capsule_corpus.py"
     ],
     "reviewed_dev_paths": [
+      "scripts/build_macos_managed_uv.py",
       "tests/fixtures/portable-runtime/hatch-bootstrap-companion/.python-version",
       "tests/fixtures/portable-runtime/hatch-bootstrap-companion/README.md",
       "tests/fixtures/portable-runtime/hatch-bootstrap-companion/hatch.toml",
@@ -237,6 +236,12 @@
       "previous_blob": "f1b7baad02ab6801671c102dd822092aa5561ba9",
       "successor_blob": "5734814b455fe04206d3c511b61a669642c56742",
       "version": "0.51.5"
+    },
+    "capsule_projection_fixture": {
+      "path": "tests/unit/test_capsule_review_projection.py",
+      "previous_main_blob": "a3304fee009e3157bee192d2506f1c0fb33dddf7",
+      "reviewed_dev_blob": "c9a5fcba4ca6d89e7f6bc4056fbf43cb0635d52f",
+      "protected_main_blob": "c87dafb8ff9b4e4e00446213759925446665ee3c"
     }
   }
 }

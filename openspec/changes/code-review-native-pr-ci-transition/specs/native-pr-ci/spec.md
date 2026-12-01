@@ -134,3 +134,17 @@ The required native gates SHALL execute only for same-repository pull requests a
 - **WHEN** the complete pull-request Python inventory takes longer than the ordinary local Pylint limit
 - **THEN** native CI applies a bounded deadline to one complete invocation using the signed parser and trusted base configuration
 - **AND** analyzer timeouts or invalid output fail closed, and cross-file checks and all findings remain enabled
+
+#### Scenario: Exercise historic signed layouts in the full quality matrix
+- **WHEN** paired Core enforces the official release cutoff and the full quality suite tests signed synthetic Code Review layouts
+- **THEN** the historical layout, signature, handoff and copied startup tests run in an isolated process using the hash-pinned released Core 0.55.4 verifier
+- **AND** the current paired Core still rejects an unlisted synthetic official archive without installing it
+
+#### Scenario: Retain the reviewed historical projection fixtures
+- **WHEN** the full quality suite executes the frozen historical reviewer and its failure projector
+- **THEN** it checks that the reviewer comes from the immutable 0.51.2 mirror and verifies the bounded analyzer-side and CrossHair diagnostics without exposing private evidence
+
+#### Scenario: Preserve the command-overview contract probe under full-suite load
+- **WHEN** the full quality matrix runs the exact command-overview source with the patched CrossHair runner
+- **THEN** the probe retains its two-second per-path analysis and checks the real tool result within a 240-second hard wall deadline
+- **AND** a wall timeout fails the test and the other contract probes retain their existing deadlines
