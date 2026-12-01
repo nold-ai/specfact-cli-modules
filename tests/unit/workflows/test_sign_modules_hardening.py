@@ -251,16 +251,16 @@ def test_cutoff_accepts_only_authentic_untracked_bytecode(
         )
     if case == "orphan":
         cache_source.unlink()
-    elif case == "tampered":
+    if case == "tampered":
         cache.write_bytes(cache.read_bytes() + b"extra")
-    elif case == "tracked":
+    if case == "tracked":
         subprocess.run(["git", "-C", str(manifest.parent), "add", "-f", "--", str(cache)], check=True)
-    elif case == "symlink":
+    if case == "symlink":
         cache.unlink()
         cache.symlink_to(source)
-    elif case == "changed-source":
+    if case == "changed-source":
         source.write_text("VALUE = 43\n", encoding="utf-8")
-    elif case == "added-non-cache":
+    if case == "added-non-cache":
         cache.with_name("extra.txt").write_text("extra", encoding="utf-8")
 
     if error is not None:
