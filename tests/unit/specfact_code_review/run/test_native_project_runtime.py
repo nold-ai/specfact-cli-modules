@@ -1630,6 +1630,16 @@ def _write_native_distribution_record(site, name, paths):
     return metadata / "RECORD"
 
 
+def _assert_reviewed_source_preserved(package: Path, generated_name: str, expected: bytes) -> None:
+    assert (package / "__init__.py").read_bytes() == expected
+    assert not (package / generated_name).exists()
+
+
+def _assert_only_generated_file(overlay: Path, relative: str, expected: bytes) -> None:
+    assert (overlay / relative).read_bytes() == expected
+    assert {path.relative_to(overlay).as_posix() for path in overlay.rglob("*") if path.is_file()} == {relative}
+
+
 @pytest.mark.parametrize("lock_present", [True, False])
 @pytest.mark.parametrize("generated_name", ["_version.py", "_version.pyi"])
 @pytest.mark.parametrize("source_binding", ["matching", "changed", "ambiguous"])
@@ -1694,20 +1704,37 @@ def test_uv_generated_module_preserves_only_byte_bound_implicit_source(
     assert calls == ["uv", "inspect"]
     assert inventory["native_preparation"]["existing_lock_preserved"] is lock_present
     assert (project / "uv.lock").exists() is lock_present
-    assert (package / "__init__.py").read_bytes() == source_bytes
-    assert not (package / generated_name).exists()
+    _assert_reviewed_source_preserved(package, generated_name, source_bytes)
     overlay = artifact / "source-overlay"
     if source_binding == "matching" and not explicit_roots:
         assert inventory["source_roots"] == ["src"]
-        generated = overlay / "src/customer" / generated_name
-        assert generated.read_bytes() == generated_bytes
-        assert generated.stat().st_mode & 0o777 == 0o400
-        assert {path.relative_to(overlay).as_posix() for path in overlay.rglob("*") if path.is_file()} == {
-            f"src/customer/{generated_name}"
-        }
+        relative = f"src/customer/{generated_name}"
+        _assert_only_generated_file(overlay, relative, generated_bytes)
+        assert (overlay / relative).stat().st_mode & 0o777 == 0o400
     else:
         assert inventory["source_roots"] == (["src"] if explicit_roots else [])
         assert not overlay.exists()
+
+
+def _apply_uv_fixture_ownership(ownership: str, record: Path, foreign_record: Path, generated: Path) -> None:
+    if ownership == "same_owner":
+        record.write_text(record.read_text() + foreign_record.read_text())
+        foreign_record.unlink()
+    elif ownership == "outside_script":
+        record.write_text(record.read_text() + "../../../bin/tool.py,,\n/opt/external/tool.py,,\n")
+    elif ownership == "missing":
+        record.unlink()
+    elif ownership == "unrecorded_generated":
+        record.write_text(
+            "".join(line for line in record.read_text().splitlines(keepends=True) if generated.name not in line)
+        )
+    elif ownership == "ambiguous":
+        site = record.parents[1]
+        _write_native_distribution_record(site, "duplicate", [generated.relative_to(site).as_posix()])
+    elif ownership == "changed_digest":
+        generated.write_bytes(b"VERSION='changed after record'\n")
+    elif ownership == "malformed":
+        record.write_text("malformed,record\n")
 
 
 @pytest.mark.parametrize("namespace", [False, True])
@@ -1748,23 +1775,7 @@ def test_uv_overlay_excludes_shared_package_dependencies(tmp_path, namespace, ge
         site, "customer", [f"{package}/__init__.py", f"{package}/{generated_name}"]
     )
     foreign_record = _write_native_distribution_record(site, "plugin", [f"{dependency}/__init__.py"])
-    if ownership == "same_owner":
-        record.write_text(record.read_text() + foreign_record.read_text())
-        foreign_record.unlink()
-    elif ownership == "outside_script":
-        record.write_text(record.read_text() + "../../../bin/tool.py,,\n/opt/external/tool.py,,\n")
-    if ownership == "missing":
-        record.unlink()
-    elif ownership == "unrecorded_generated":
-        record.write_text(
-            "".join(line for line in record.read_text().splitlines(keepends=True) if generated_name not in line)
-        )
-    elif ownership == "ambiguous":
-        _write_native_distribution_record(site, "duplicate", [f"{package}/{generated_name}"])
-    elif ownership == "changed_digest":
-        (installed / generated_name).write_bytes(b"VERSION='changed after record'\n")
-    elif ownership == "malformed":
-        record.write_text("malformed,record\n")
+    _apply_uv_fixture_ownership(ownership, record, foreign_record, installed / generated_name)
     overlay = tmp_path / "overlay"
     if ownership in {"ambiguous", "changed_digest", "malformed"}:
         with pytest.raises(ProjectRuntimeError, match="project_native_source_ownership_invalid"):
@@ -1773,15 +1784,12 @@ def test_uv_overlay_excludes_shared_package_dependencies(tmp_path, namespace, ge
         roots = native_project_runtime._bound_source_roots(project, site, installed=True, generated_destination=overlay)
         assert roots == (["src"] if ownership in {"valid", "same_owner", "outside_script"} else [])
     if ownership in {"valid", "same_owner", "outside_script"}:
-        assert (overlay / "src" / package / generated_name).read_bytes() == b"VERSION='built'\n"
+        _assert_only_generated_file(overlay, f"src/{package}/{generated_name}", b"VERSION='built'\n")
         assert not (overlay / "src" / dependency).exists()
-        assert {path.relative_to(overlay).as_posix() for path in overlay.rglob("*") if path.is_file()} == {
-            f"src/{package}/{generated_name}"
-        }
     else:
         assert not overlay.exists()
     assert (foreign / "data.txt").read_text() == "dependency resource\n"
-    assert not (source / generated_name).exists()
+    _assert_reviewed_source_preserved(source, generated_name, source_bytes)
 
 
 @pytest.mark.parametrize("ancestor", ["customer", "customer/sub"])

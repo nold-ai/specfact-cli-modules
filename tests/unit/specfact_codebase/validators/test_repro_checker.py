@@ -150,3 +150,25 @@ def test_run_all_checks_executes_selected_tools(
     assert crosshair == ["python", "-m", "crosshair", "check", *targets, "--per_path_timeout", "3"]
     assert environment is not None
     assert environment["PYTHONPATH"].split(os.pathsep)[-1] == "existing-path"
+
+
+def test_crosshair_target_expansion_preserves_import_roots_and_excludes_entrypoints(tmp_path: Path) -> None:
+    from specfact_codebase.validators.repro_checker import _expand_crosshair_targets
+
+    for name in (
+        "src/pkg/__init__.py",
+        "src/pkg/__main__.py",
+        "lib/tools/use.py",
+        "scripts/runtime.py",
+        "top.py",
+        "README.md",
+    ):
+        fixture = tmp_path / name
+        fixture.parent.mkdir(parents=True, exist_ok=True)
+        fixture.write_text("\n", encoding="utf-8")
+    targets, excluded, parents = _expand_crosshair_targets(
+        tmp_path, ["src", "src/pkg/__main__.py", "lib/tools/use.py", "scripts", "top.py", "README.md", "missing"]
+    )
+    assert targets == ["pkg", "scripts.runtime", "tools.use", "top"]
+    assert excluded
+    assert parents == [str(tmp_path / "src"), str(tmp_path / "lib"), str(tmp_path)]

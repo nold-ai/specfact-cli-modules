@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import subprocess
+import sys
 from pathlib import Path
 from unittest.mock import Mock
 
@@ -172,3 +173,14 @@ def test_setup_uses_existing_crosshair_without_install(command_repo: Path, monke
     assert "crosshair-tool is available" in result.output
     assert "Setup complete!" in result.output
     install_tool.assert_not_called()
+
+
+def test_setup_without_tomlkit_preserves_existing_project(command_repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    config = command_repo / "pyproject.toml"
+    config.write_text('[project]\nname = "example"', encoding="utf-8")
+    monkeypatch.setitem(sys.modules, "tomlkit", None)
+    result = CliRunner().invoke(commands.app, ["setup", "--repo", str(command_repo)])
+    assert result.exit_code == 0, result.output
+    data = tomlkit.parse(config.read_text(encoding="utf-8"))
+    assert data.unwrap()["project"] == {"name": "example"}
+    assert data.unwrap()["tool"]["crosshair"]["per_path_timeout"] == 5
