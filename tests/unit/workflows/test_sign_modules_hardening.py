@@ -340,20 +340,22 @@ def test_cutoff_accepts_compiler_filename_through_checkout_alias(
     )
 
 
-@pytest.mark.skipif(sys.platform != "darwin", reason="Darwin system path alias regression")
-def test_cutoff_cli_accepts_compiler_filename_through_darwin_alias(
-    cutoff_workspace: tuple[Path, Path, Path],
+def test_cutoff_cli_accepts_same_file_compiler_filename(
+    cutoff_workspace: tuple[Path, Path, Path], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     verifier_path, manifest, source = cutoff_workspace
-    if source.parts[:3] not in {("/", "private", "tmp"), ("/", "private", "var")}:
-        pytest.skip("fixture is outside Darwin's known temporary-path aliases")
-    alias = Path("/").joinpath(*source.parts[2:])
-    assert alias.samefile(source)
-    py_compile.compile(str(alias), doraise=True)
+    checkout = manifest.parents[2]
+    compiler_path = source.relative_to(checkout)
+    if sys.platform == "darwin" and source.parts[:3] in {("/", "private", "tmp"), ("/", "private", "var")}:
+        compiler_path = Path("/").joinpath(*source.parts[2:])
+    monkeypatch.chdir(checkout)
+    assert compiler_path != source
+    assert compiler_path.samefile(source)
+    py_compile.compile(str(compiler_path), doraise=True)
 
     result = subprocess.run(
         [sys.executable, "-B", str(verifier_path), "--require-signature", "--payload-from-filesystem"],
-        cwd=manifest.parents[2],
+        cwd=checkout,
         env={"PATH": os.defpath},
         capture_output=True,
         text=True,
