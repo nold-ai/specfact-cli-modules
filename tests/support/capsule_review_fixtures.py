@@ -36,6 +36,7 @@ __all__ = [
     "create_isolated_reviewer",
     "deferral_worktree",
     "deferred_review_repository",
+    "historical_capsule_workflow",
     "independent_review_job",
     "prepare_deferred_customer",
     "public_projector",
@@ -180,49 +181,6 @@ _ISOLATED_REVIEWER_TEMPLATES = {
 }
 
 
-_FIXED_ANALYZER_FINDING_ROWS = [
-    {
-        "file": "public.py",
-        "line": 1,
-        "severity": "error",
-        "category": "clean_code",
-        "tool": "radon",
-        "rule": "CC34",
-        "message": "PRIVATE_MESSAGE",
-    },
-    {
-        "file": "public.py",
-        "line": 2,
-        "severity": "error",
-        "category": "tool_error",
-        "tool": "semgrep",
-        "rule": "tool_error",
-        "message": "TimeoutExpired PRIVATE_SECRET",
-    },
-    {
-        "file": "public.py",
-        "line": 3,
-        "severity": "error",
-        "category": "PRIVATE_CATEGORY",
-        "tool": "PRIVATE_TOOL",
-        "rule": "PRIVATE_RULE",
-        "message": "PRIVATE_SECRET",
-    },
-]
-
-
-_DEPTH_FAILURE_FINDING_ROWS = [
-    {
-        "file": "public.py",
-        "line": 1,
-        "severity": "error",
-        "category": "tool_error",
-        "tool": "semgrep",
-        "message": "semgrep returned structured errors; details=DECODER_DEPTH_FAILURE",
-    }
-]
-
-
 def _write_public_report(root, findings):
     _git(root, "init", "-q")
     (root / "public.py").write_text("value = 1\n")
@@ -245,6 +203,7 @@ def _write_deferred_fixture_sources(repository):
     script = repository / "scripts/pre_commit_code_review.py"
     script.parent.mkdir()
     script.write_text(_DEFERRED_REVIEW_SCRIPT)
+    subject_tree = _git(REPO_ROOT, "write-tree")
     signed_inputs = subprocess.check_output(
         [
             "git",
@@ -252,7 +211,7 @@ def _write_deferred_fixture_sources(repository):
             str(REPO_ROOT),
             "archive",
             "--format=tar",
-            "HEAD",
+            subject_tree,
             "--",
             "ci/module-signing-public-next.pem",
             "packages/specfact-code-review",
@@ -423,9 +382,14 @@ def assert_block2_trace(invoked, expected, stderr):
         assert "Capsule review deferral" in stderr
 
 
+def historical_capsule_workflow() -> dict:
+    """Use the frozen reviewed workflow only as a retained test fixture."""
+    reviewed = "3240420e7a03cd4ac55a32ba09501fc61c1af000"
+    return yaml.safe_load(_git(REPO_ROOT, "show", f"{reviewed}:.github/workflows/capsule-customer-execution.yml"))
+
+
 def independent_review_job():
-    workflow = yaml.safe_load((REPO_ROOT / ".github/workflows/capsule-customer-execution.yml").read_text())
-    return workflow["jobs"].get("independent-review")
+    return historical_capsule_workflow()["jobs"].get("independent-review")
 
 
 def _isolated_reviewer_modules(review_case, *, selected_paths=None, scope_exit=None):

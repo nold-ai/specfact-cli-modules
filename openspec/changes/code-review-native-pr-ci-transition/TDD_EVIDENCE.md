@@ -199,3 +199,9 @@ before the per-file invocation was wired.
 On signed head `2beb0f679bb36d15f566afe25559eee7f7ac7c2c`, all seven earlier independent members completed. Hosted job 142678510808 failed closed when its pinned Pylint adapter timed out after 30 seconds processing all 73 changed Python files. Retained exact-head receipt SHA-256 `8e8809115945f9189fec55238262321b8da016d6021e3be92a30410c4d64ab1f`.
 
 Two focused cases first failed because the native controller lacked a bounded Pylint adapter. The follow-up retains the same single inventory, signed Pylint mapping, trusted configuration, fail-closed results, and enforcement, with a 120-second native deadline within the existing job budget.
+
+### Retained exact-subject fixtures and review feedback
+
+The complete local replay of `2beb0f679bb36d15f566afe25559eee7f7ac7c2c` under the independent reviewer completed nine analyzers. Targeted coverage rejected eight retained host proofs because the staged subject's Git `HEAD` is the protected base and the retired main-era capsule workflow predated the reviewed fixture inputs. Six separate local fixture cases also required adding macOS's system `sha256sum` path to the disposable replay environment.
+
+The fixture now archives the verified staged tree and invokes the immutable reviewed Dev legacy workflow solely as test input. It never schedules a legacy job. The policy records the previous reviewed proof blob and the exact main proof follow-up blob. The staged-head simulation passed 124 focused cases before the final deferral diagnostic wording adjustment. The same wave also makes the two `-c` strings explicit and drops the two unreferenced test fixture tables reported on the draft.

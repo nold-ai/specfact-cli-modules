@@ -350,7 +350,7 @@ run_code_review_gate() {
       exit 1
     fi
     if [[ -z "${capsule_paths}" ]]; then
-      error "Capsule review deferral requires a candidate change that schedules the blocking capsule workflow."
+      error "Capsule review deferral requires a candidate change covered by mandatory native review."
       exit 1
     fi
     warn "DEFERRED: only the local capsule review requires mandatory exact-head signed native GitHub Linux review; this is not a PASS."

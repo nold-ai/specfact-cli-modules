@@ -14,7 +14,7 @@ from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parents[1]
-POLICY_SHA256 = "c81ea8521268705f3ab09623f4332ad2a8e1889edb9986c9d43c28d68dd1b024"
+POLICY_SHA256 = "4dcb65c68319d7e23c1a09d9e8b4699010782fa1bf04fd78001f5da17eb198ca"
 
 
 def read_policy(root: Path) -> tuple[str, tuple[str, ...], dict[str, list[str]]]:

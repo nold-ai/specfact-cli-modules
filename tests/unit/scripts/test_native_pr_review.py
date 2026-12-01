@@ -475,8 +475,7 @@ def test_boundary_script_imports_through_native_contract_analyzer():
         [
             sys.executable,
             "-c",
-            "from crosshair.util import load_file; from pathlib import Path; "
-            'load_file(Path("scripts/check-bundle-imports.py"))',
+            'from crosshair.util import load_file; from pathlib import Path; load_file(Path("scripts/check-bundle-imports.py"))',
         ],
         cwd=ROOT,
         capture_output=True,

@@ -23,6 +23,7 @@ from tests.support.capsule_review_fixtures import (
     create_isolated_reviewer,
     deferral_worktree,
     deferred_review_repository,
+    historical_capsule_workflow,
     independent_review_job,
     prepare_deferred_customer,
     released_capsule_core,
@@ -44,7 +45,7 @@ def capsule_verifier_root(tmp_path_factory: pytest.TempPathFactory) -> Path:
 def test_deferred_gate_reviews_exact_staged_tree_and_propagates_failure(
     tmp_path: Path, gate_exit: int | None, advanced_dev: bool, capsule_verifier_root: Path
 ) -> None:
-    workflow = yaml.safe_load((REPO_ROOT / ".github/workflows/capsule-customer-execution.yml").read_text())
+    workflow = historical_capsule_workflow()
     steps = workflow["jobs"]["customer"]["steps"]
     step = next((item for item in steps if item.get("name") == STEP_NAME), None)
     assert step is not None, "No blocking candidate commit review runs in hosted Linux CI"
@@ -134,7 +135,7 @@ def test_narrow_local_deferral_retains_block2_and_cannot_run_in_ci(tmp_path: Pat
 def test_isolated_reviewer_preloads_trusted_code_and_never_accepts_incomplete_preparation(
     tmp_path: Path, review_exit: int, preparation_status: str, fixture_reason: str
 ) -> None:
-    workflow = yaml.safe_load((REPO_ROOT / ".github/workflows/capsule-customer-execution.yml").read_text())
+    workflow = historical_capsule_workflow()
     job = workflow["jobs"]["independent-review"]
     step = next(
         item
@@ -153,7 +154,7 @@ def test_isolated_reviewer_preloads_trusted_code_and_never_accepts_incomplete_pr
 
 
 def test_trusted_bootstrap_cannot_import_candidate_venv_module(tmp_path: Path) -> None:
-    workflow = yaml.safe_load((REPO_ROOT / ".github/workflows/capsule-customer-execution.yml").read_text())
+    workflow = historical_capsule_workflow()
     step = workflow["jobs"]["independent-review"]["steps"][2]
     candidate = tmp_path / "candidate"
     candidate.mkdir()
@@ -232,7 +233,7 @@ def test_independent_invalid_no_impact_stops_before_review(
     "staged,independent_review,expected,diagnostic",
     [
         (True, True, 0, "DEFERRED: only the local capsule review"),
-        (False, True, 1, "requires a candidate change that schedules the blocking capsule workflow"),
+        (False, True, 1, "requires a candidate change covered by mandatory native review"),
         (True, False, 1, "requires the blocking independent signed-review job"),
     ],
     ids=["staged-fixture", "unstaged-fixture", "missing-indexed-independent-review"],

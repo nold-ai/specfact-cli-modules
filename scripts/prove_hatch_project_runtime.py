@@ -107,7 +107,7 @@ def _run_checks(prepared: PreparedProject, root: Path) -> dict:
             "python",
             "-c",
             "import requests,pytest,pytest_asyncio,sys; print(sys.executable); "
-            "print(sys.prefix); print(requests.Request('GET','https://example.invalid').prepare().method)",
+            + "print(sys.prefix); print(requests.Request('GET','https://example.invalid').prepare().method)",
         ],
     )
     _record_command(commands, "imports", imports, 0)

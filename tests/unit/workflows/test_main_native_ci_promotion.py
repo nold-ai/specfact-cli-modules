@@ -86,6 +86,11 @@ def test_main_freeze_reconciles_exact_recorded_blobs() -> None:
         assert policy["baseline_files"][name] == main[name]
     for name in sources["reviewed_dev_paths"]:
         assert policy["baseline_files"][name] == reviewed[name]
+    proof = sources["host_proof"]
+    assert reviewed[proof["path"]] == ["100644", proof["reviewed_dev_blob"]]
+    actual = subprocess.check_output(["git", "hash-object", proof["path"]], cwd=ROOT, text=True).strip()
+    assert policy["baseline_files"][proof["path"]] == ["100644", actual]
+    assert proof["protected_main_blob"] == actual
     controller = (ROOT / "scripts/check_native_review_scope.py").read_text()
     assert hashlib.sha256(policy_path.read_bytes()).hexdigest() in controller
 
