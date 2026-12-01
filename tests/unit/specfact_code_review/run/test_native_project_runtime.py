@@ -1717,25 +1717,30 @@ def test_uv_generated_module_preserves_only_byte_bound_implicit_source(
 
 
 def _apply_uv_fixture_ownership(ownership: str, record: Path, foreign_record: Path, generated: Path) -> None:
-    match ownership:
-        case "same_owner":
-            record.write_text(record.read_text() + foreign_record.read_text())
-            foreign_record.unlink()
-        case "outside_script":
-            record.write_text(record.read_text() + "../../../bin/tool.py,,\n/opt/external/tool.py,,\n")
-        case "missing":
-            record.unlink()
-        case "unrecorded_generated":
-            record.write_text(
-                "".join(line for line in record.read_text().splitlines(keepends=True) if generated.name not in line)
-            )
-        case "ambiguous":
-            site = record.parents[1]
-            _write_native_distribution_record(site, "duplicate", [generated.relative_to(site).as_posix()])
-        case "changed_digest":
-            generated.write_bytes(b"VERSION='changed after record'\n")
-        case "malformed":
-            record.write_text("malformed,record\n")
+    if ownership == "same_owner":
+        record.write_text(record.read_text() + foreign_record.read_text())
+        foreign_record.unlink()
+        return
+    if ownership == "outside_script":
+        record.write_text(record.read_text() + "../../../bin/tool.py,,\n/opt/external/tool.py,,\n")
+        return
+    if ownership == "missing":
+        record.unlink()
+        return
+    if ownership == "unrecorded_generated":
+        record.write_text(
+            "".join(line for line in record.read_text().splitlines(keepends=True) if generated.name not in line)
+        )
+        return
+    if ownership == "ambiguous":
+        site = record.parents[1]
+        _write_native_distribution_record(site, "duplicate", [generated.relative_to(site).as_posix()])
+        return
+    if ownership == "changed_digest":
+        generated.write_bytes(b"VERSION='changed after record'\n")
+        return
+    if ownership == "malformed":
+        record.write_text("malformed,record\n")
 
 
 @pytest.mark.parametrize("namespace", [False, True])
