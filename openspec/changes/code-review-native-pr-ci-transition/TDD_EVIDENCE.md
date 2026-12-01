@@ -261,3 +261,10 @@ traversal. The updated boundary rejects special entries and symlinks before
 considering cache eligibility. A disposable compiler audit forbids opening
 candidate paths, and standard loader output across the four real cutoff trees
 verifies with no changes to the manifest, registry or release inventory bytes.
+
+The intermediate local fix rejected a genuine cache compiled through a macOS
+temporary-path alias. Separate direct-API and ordinary CLI regressions failed
+at that local revision before the alias correction. The verifier checks only
+the caller's source spelling and Darwin's fixed `/tmp` and `/var` aliases when
+they identify the same approved file. Compiler labels never supply file
+contents and no path is read out of a candidate cache.

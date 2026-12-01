@@ -531,12 +531,32 @@ def _release_cache_body_matches(stream: BinaryIO, source: Path, payload: bytes, 
         return bool(imported) and stream.read(len(imported) + 1) == imported
 
 
-def _release_cache_matches(cache: Path, root: Path, entries: dict[str, str], tracked: set[str]) -> bool:
+def _release_cache_compiler_filenames(source: Path, caller_source: Path) -> list[Path]:
+    """Accept known compiler labels only when they identify the authenticated file."""
+    candidates = [caller_source]
+    if sys.platform == "darwin" and source.parts[:3] in {("/", "private", "tmp"), ("/", "private", "var")}:
+        candidates.append(Path("/").joinpath(*source.parts[2:]))
+    filenames = [source]
+    for candidate in dict.fromkeys(candidates):
+        if candidate == source:
+            continue
+        try:
+            if candidate.samefile(source):
+                filenames.append(candidate)
+        except OSError:
+            continue
+    return filenames
+
+
+def _release_cache_matches(
+    cache: Path, root: Path, caller_root: Path, entries: dict[str, str], tracked: set[str]
+) -> bool:
     binding = _release_cache_source(cache)
     if binding is None or cache.relative_to(root).as_posix() in tracked:
         return False
     source, optimization = binding
-    expected = entries.get(source.relative_to(root).as_posix())
+    relative_source = source.relative_to(root)
+    expected = entries.get(relative_source.as_posix())
     if expected is None:
         return False
     try:
@@ -544,14 +564,18 @@ def _release_cache_matches(cache: Path, root: Path, entries: dict[str, str], tra
         if hashlib.sha256(payload).hexdigest() != expected:
             return False
         with cache.open("rb") as stream:
-            return _release_cache_header_matches(stream.read(16), source, payload) and _release_cache_body_matches(
-                stream, source, payload, optimization
-            )
+            if not _release_cache_header_matches(stream.read(16), source, payload):
+                return False
+            for filename in _release_cache_compiler_filenames(source, caller_root / relative_source):
+                stream.seek(16)
+                if _release_cache_body_matches(stream, filename, payload, optimization):
+                    return True
     except (OSError, py_compile.PyCompileError, subprocess.SubprocessError):
         return False
+    return False
 
 
-def _verify_release_caches(caches: list[Path], root: Path, entries: dict[str, str]) -> None:
+def _verify_release_caches(caches: list[Path], root: Path, caller_root: Path, entries: dict[str, str]) -> None:
     if not caches:
         return
     try:
@@ -567,7 +591,7 @@ def _verify_release_caches(caches: list[Path], root: Path, entries: dict[str, st
         raise ValueError("Cannot verify release bytecode cache tracking") from err
     tracked = {os.fsdecode(name) for name in listing.split(b"\0")}
     for cache in caches:
-        if not _release_cache_matches(cache, root, entries, tracked):
+        if not _release_cache_matches(cache, root, caller_root, entries, tracked):
             raise ValueError(f"Untrusted release bytecode cache: {cache.relative_to(root).as_posix()}")
 
 
@@ -580,10 +604,10 @@ def _matches_published_cutoff(manifest_path: Path, raw: dict[str, Any]) -> bool:
     expected = versions.get(str(raw.get("version")))
     if expected is None:
         return False
-    root = manifest_path.parent
-    if root.is_symlink():
+    caller_root = manifest_path.parent
+    if caller_root.is_symlink():
         raise ValueError("Release module root must not be a symlink")
-    root = root.resolve()
+    root = caller_root.resolve()
     entries: dict[str, str] = {}
     caches: list[Path] = []
     for path in root.rglob("*"):
@@ -601,7 +625,7 @@ def _matches_published_cutoff(manifest_path: Path, raw: dict[str, Any]) -> bool:
     digest = hashlib.sha256("\n".join(f"{name}:{entries[name]}" for name in sorted(entries)).encode()).hexdigest()
     if digest != expected["tree"]:
         raise ValueError("Published module files do not match the approved release cutoff")
-    _verify_release_caches(caches, root, entries)
+    _verify_release_caches(caches, root, caller_root, entries)
     return True
 
 

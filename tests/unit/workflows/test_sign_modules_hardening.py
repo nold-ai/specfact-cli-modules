@@ -289,7 +289,7 @@ def test_cutoff_cache_reference_cannot_open_candidate_paths(
             assert kwargs["env"] == {}
             temporary_source, canonical = map(Path, args[-2:])
             assert temporary_source.parent == kwargs["cwd"] and temporary_source.read_bytes() == source.read_bytes()
-            assert canonical == source and temporary_source != canonical
+            assert canonical.samefile(source) and not temporary_source.samefile(source)
             audit = f"""
 import os, sys
 def deny_candidate_reads(event, args):
@@ -308,7 +308,7 @@ sys.addaudithook(deny_candidate_reads)
     monkeypatch.setattr(subprocess, "run", audit_reference)
     with pytest.raises(ValueError, match="Untrusted release bytecode cache"):
         verifier(manifest, require_signature=True, public_key_pem="", payload_from_filesystem=True)
-    assert inspected == [0]
+    assert inspected and all(code == 0 for code in inspected)
 
 
 @pytest.mark.skipif(not hasattr(os, "mkfifo"), reason="POSIX special-file regression")
@@ -319,3 +319,46 @@ def test_cutoff_rejects_non_regular_files(cutoff_workspace: tuple[Path, Path, Pa
 
     with pytest.raises(ValueError, match="Release module tree must contain only regular files"):
         verifier(manifest, require_signature=True, public_key_pem="", payload_from_filesystem=True)
+
+
+def test_cutoff_accepts_compiler_filename_through_checkout_alias(
+    cutoff_workspace: tuple[Path, Path, Path],
+) -> None:
+    verifier_path, manifest, source = cutoff_workspace
+    checkout = manifest.parents[2]
+    alias = checkout / "checkout-alias"
+    alias.symlink_to(checkout, target_is_directory=True)
+    aliased_manifest = alias / manifest.relative_to(checkout)
+    aliased_source = alias / source.relative_to(checkout)
+    assert aliased_source.samefile(source)
+    py_compile.compile(str(aliased_source), doraise=True)
+    verifier = run_path(str(verifier_path), run_name="specfact_alias_cutoff_verifier")["verify_manifest"]
+
+    assert (
+        verifier(aliased_manifest, require_signature=True, public_key_pem="", payload_from_filesystem=True)
+        == "filesystem"
+    )
+
+
+@pytest.mark.skipif(sys.platform != "darwin", reason="Darwin system path alias regression")
+def test_cutoff_cli_accepts_compiler_filename_through_darwin_alias(
+    cutoff_workspace: tuple[Path, Path, Path],
+) -> None:
+    verifier_path, manifest, source = cutoff_workspace
+    if source.parts[:3] not in {("/", "private", "tmp"), ("/", "private", "var")}:
+        pytest.skip("fixture is outside Darwin's known temporary-path aliases")
+    alias = Path("/").joinpath(*source.parts[2:])
+    assert alias.samefile(source)
+    py_compile.compile(str(alias), doraise=True)
+
+    result = subprocess.run(
+        [sys.executable, "-B", str(verifier_path), "--require-signature", "--payload-from-filesystem"],
+        cwd=manifest.parents[2],
+        env={"PATH": os.defpath},
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=30,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "Verified 1 module manifest(s)." in result.stdout
