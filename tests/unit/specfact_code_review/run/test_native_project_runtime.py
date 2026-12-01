@@ -7,13 +7,14 @@ import io
 import json
 import shutil
 import struct
+import subprocess
 import sys
 import tarfile
 import zipfile
 from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Any
+from typing import Any, Self
 
 import pytest
 from cryptography.hazmat.primitives import serialization
@@ -425,7 +426,7 @@ def test_source_root_matching_indexes_inventory_once(monkeypatch, tmp_path: Path
             return super().items()
 
     inventory = ObservedInventory(native_project_runtime._runtime_tree(project))
-    monkeypatch.setattr(native_project_runtime, "_runtime_tree", lambda _path: inventory)
+    monkeypatch.setattr(native_project_runtime, "_runtime_tree", lambda _path, **_kwargs: inventory)
     assert native_project_runtime._bound_source_roots(project, wheels) == ["src"]
     assert inventory.calls == 1
 
@@ -704,7 +705,7 @@ def test_prepares_authenticated_bundle_through_closed_native_project_plan(monkey
         def __init__(self, _transport: object) -> None:
             self.request: SimpleNamespace | None = None
 
-        def __enter__(self) -> Session:
+        def __enter__(self) -> Self:
             return self
 
         def __exit__(self, *_args: object) -> None:
@@ -868,22 +869,53 @@ def test_acquisition_archive_bounds_global_headers_even_without_file_members(mon
         for _ in range(20):
             member = tarfile.TarInfo("metadata")
             member.type = tarfile.XGLTYPE
-            output.addfile(member)
+            payload = b"14 comment=ok\n"
+            member.size = len(payload)
+            output.addfile(member, io.BytesIO(payload))
         member = tarfile.TarInfo("bundle/file")
         member.mode = 0o600
         output.addfile(member)
     monkeypatch.setattr(native_project_runtime, "_MAX_ACQUISITION_FILES", 2)
     calls = []
     original = tarfile.TarInfo.frombuf.__func__
+    physical_headers = []
+    original_member = native_project_runtime._AcquisitionTarInfo._proc_member
 
     def observe(cls, *arguments):
         calls.append(1)
         return original(cls, *arguments)
 
+    def observe_member(member, source):
+        physical_headers.append(member.type)
+        return original_member(member, source)
+
     monkeypatch.setattr(tarfile.TarInfo, "frombuf", classmethod(observe))
+    monkeypatch.setattr(native_project_runtime._AcquisitionTarInfo, "_proc_member", observe_member)
     with pytest.raises(ProjectRuntimeError, match="project_native_acquisition_archive_invalid"):
         native_project_runtime._extract_acquisition_archive(archive, tmp_path / "extracted")
     assert len(calls) <= 4
+    assert len(physical_headers) == 4
+    assert not (tmp_path / "extracted").exists()
+
+
+def test_acquisition_archive_accepts_regular_member_at_exact_header_limit(monkeypatch, tmp_path):
+    archive = tmp_path / "exact-headers.tar.gz"
+    with tarfile.open(archive, "w:gz", format=tarfile.USTAR_FORMAT) as output:
+        for name, payload in (("first", b"first bytes"), ("last", b"last bytes")):
+            metadata = tarfile.TarInfo("metadata")
+            metadata.type = tarfile.XGLTYPE
+            metadata_payload = b"14 comment=ok\n"
+            metadata.size = len(metadata_payload)
+            output.addfile(metadata, io.BytesIO(metadata_payload))
+            member = tarfile.TarInfo(f"bundle/{name}")
+            member.mode = 0o600
+            member.size = len(payload)
+            output.addfile(member, io.BytesIO(payload))
+    monkeypatch.setattr(native_project_runtime, "_MAX_ACQUISITION_FILES", 2)
+    destination = tmp_path / "extracted"
+    native_project_runtime._extract_acquisition_archive(archive, destination)
+    assert (destination / "first").read_bytes() == b"first bytes"
+    assert (destination / "last").read_bytes() == b"last bytes"
 
 
 def test_rejects_bundle_when_combined_files_exceed_limit(monkeypatch: Any, tmp_path: Path) -> None:
@@ -1514,3 +1546,415 @@ def test_poetry_generated_lock_receipt_binding_rejected(tmp_path, tamper):
     (acquired / "resolution.json").write_text(json.dumps(receipt))
     with pytest.raises(ProjectRuntimeError, match="resolution_binding_mismatch"):
         native_project_runtime._admit_poetry_resolution(acquired, request)
+
+
+@pytest.mark.parametrize("installed", [False, True])
+def test_generated_project_module_does_not_discard_verified_source_root(tmp_path, installed):
+    project = tmp_path / "project"
+    (project / "src/customer").mkdir(parents=True)
+    source = project / "src/customer/__init__.py"
+    source.write_bytes(b"VALUE=7\n")
+    artifacts = tmp_path / "artifacts"
+    artifacts.mkdir()
+    if installed:
+        (artifacts / "customer").mkdir()
+        (artifacts / "customer/__init__.py").write_bytes(b"VALUE=7\n")
+        (artifacts / "customer/_version.py").write_bytes(b"VERSION='generated'\n")
+        _write_native_distribution_record(artifacts, "customer", ["customer/__init__.py", "customer/_version.py"])
+    else:
+        with zipfile.ZipFile(artifacts / "customer-1-py3-none-any.whl", "w") as wheel:
+            wheel.writestr("customer/__init__.py", b"VALUE=7\n")
+            wheel.writestr("customer/_version.py", b"VERSION='generated'\n")
+    overlay = tmp_path / "overlay"
+    assert native_project_runtime._bound_source_roots(project, artifacts, installed=installed) == []
+    assert native_project_runtime._bound_source_roots(
+        project, artifacts, installed=installed, generated_destination=overlay
+    ) == ["src"]
+    assert (overlay / "src/customer/_version.py").read_bytes() == b"VERSION='generated'\n"
+    assert not (project / "src/customer/_version.py").exists()
+    assert native_project_runtime._bound_source_roots(project, artifacts, installed=installed) == []
+    source.write_bytes(b"VALUE=changed\n")
+    assert native_project_runtime._bound_source_roots(project, artifacts, installed=installed) == []
+
+
+def test_source_matching_budget_counts_only_matching_package_paths(tmp_path):
+    project = tmp_path / "project"
+    wheels = tmp_path / "wheels"
+    wheels.mkdir()
+    with zipfile.ZipFile(wheels / "customer-1-py3-none-any.whl", "w") as archive:
+        for index in range(320):
+            package = f"customer_{index}"
+            source = project / "src" / package / "__init__.py"
+            source.parent.mkdir(parents=True)
+            content = b"# " + b"x" * index + b"\n"
+            source.write_bytes(content)
+            archive.writestr(f"{package}/__init__.py", content)
+    assert native_project_runtime._bound_source_roots(project, wheels) == ["src"]
+
+
+def test_source_matching_uses_full_suffix_index_for_shared_package_tails(monkeypatch, tmp_path):
+    project = tmp_path / "project"
+    wheels = tmp_path / "wheels"
+    wheels.mkdir()
+    with zipfile.ZipFile(wheels / "customer-1-py3-none-any.whl", "w") as archive:
+        for index in range(3000):
+            package = f"customer_{index}/common"
+            source = project / "src" / package / "__init__.py"
+            source.parent.mkdir(parents=True)
+            source.write_bytes(b"VALUE=7\n")
+            archive.writestr(f"{package}/__init__.py", b"VALUE=7\n")
+    original = native_project_runtime.PurePosixPath
+
+    class CountedPath(original):
+        checks = 0
+
+        @property
+        def parts(self):
+            type(self).checks += 1
+            return super().parts
+
+    monkeypatch.setattr(native_project_runtime, "PurePosixPath", CountedPath)
+    assert native_project_runtime._bound_source_roots(project, wheels) == ["src"]
+    assert CountedPath.checks < 100000
+
+
+def _write_native_distribution_record(site, name, paths):
+    metadata = site / f"{name}-1.dist-info"
+    metadata.mkdir()
+    rows = []
+    for relative in paths:
+        payload = (site / relative).read_bytes()
+        digest = base64.urlsafe_b64encode(hashlib.sha256(payload).digest()).decode().rstrip("=")
+        rows.append(f"{relative},sha256={digest},{len(payload)}\n")
+    (metadata / "RECORD").write_text("".join(rows))
+    return metadata / "RECORD"
+
+
+def _assert_reviewed_source_preserved(package: Path, generated_name: str, expected: bytes) -> None:
+    assert (package / "__init__.py").read_bytes() == expected
+    assert not (package / generated_name).exists()
+
+
+def _assert_only_generated_file(overlay: Path, relative: str, expected: bytes) -> None:
+    assert (overlay / relative).read_bytes() == expected
+    assert {path.relative_to(overlay).as_posix() for path in overlay.rglob("*") if path.is_file()} == {relative}
+
+
+@pytest.mark.parametrize("lock_present", [True, False])
+@pytest.mark.parametrize("generated_name", ["_version.py", "_version.pyi"])
+@pytest.mark.parametrize("source_binding", ["matching", "changed", "ambiguous"])
+@pytest.mark.parametrize("explicit_roots", [False, True])
+def test_uv_generated_module_preserves_only_byte_bound_implicit_source(
+    monkeypatch, tmp_path, lock_present, generated_name, source_binding, explicit_roots
+):
+    project = tmp_path / "project"
+    package = project / "src/customer"
+    package.mkdir(parents=True)
+    (project / "pyproject.toml").write_text('[project]\nname="customer"\nversion="1"\n[tool.uv]\n')
+    source_bytes = b"VALUE='reviewed source'\n"
+    (package / "__init__.py").write_bytes(source_bytes)
+    if source_binding == "ambiguous":
+        other = project / "other/customer"
+        other.mkdir(parents=True)
+        (other / "__init__.py").write_bytes(source_bytes)
+    if lock_present:
+        (project / "uv.lock").write_text("version=1\n")
+    plan = discover_project(project)
+    assert not plan.source_roots
+    if explicit_roots:
+        plan = replace(plan, source_roots=("src",))
+    artifact = tmp_path / "artifact"
+    generated_bytes = b"VERSION='generated build'\n"
+    calls = []
+
+    def phase(_runtime, operation, inputs, destination):
+        calls.append(operation)
+        destination.mkdir()
+        if operation == "uv":
+            request = json.loads((inputs / ".specfact-uv.json").read_text())
+            assert request["locked"] is lock_present
+            site = destination / "site-packages"
+            installed = site / "customer"
+            installed.mkdir(parents=True)
+            (installed / "__init__.py").write_bytes(
+                source_bytes if source_binding != "changed" else b"VALUE='different build'\n"
+            )
+            (installed / generated_name).write_bytes(generated_bytes)
+            (site / "unrelated_dependency.py").write_text("VALUE='dependency'\n")
+            _write_native_distribution_record(site, "customer", ["customer/__init__.py", f"customer/{generated_name}"])
+            _write_native_distribution_record(site, "dependency", ["unrelated_dependency.py"])
+            (destination / "prepared.lock").write_text("version=1\n")
+        else:
+            assert operation == "inspect"
+            (destination / "environment-inventory.json").write_text(
+                json.dumps(
+                    {
+                        "installed": [],
+                        "environment": {"sys_platform": "darwin", "python_full_version": "3.11.16"},
+                        "member_graphs": {},
+                        "analyzer_conflicts": {},
+                    }
+                )
+            )
+
+    monkeypatch.setattr(native_project_runtime, "_run_pip_phase", phase)
+    inventory = native_project_runtime._prepare_project_on_demand(
+        plan, SimpleNamespace(root=tmp_path / "capsule", environment_id="darwin-arm64-cp311"), artifact
+    )
+    assert calls == ["uv", "inspect"]
+    assert inventory["native_preparation"]["existing_lock_preserved"] is lock_present
+    assert (project / "uv.lock").exists() is lock_present
+    _assert_reviewed_source_preserved(package, generated_name, source_bytes)
+    overlay = artifact / "source-overlay"
+    if source_binding == "matching" and not explicit_roots:
+        assert inventory["source_roots"] == ["src"]
+        relative = f"src/customer/{generated_name}"
+        _assert_only_generated_file(overlay, relative, generated_bytes)
+        assert (overlay / relative).stat().st_mode & 0o777 == 0o400
+    else:
+        assert inventory["source_roots"] == (["src"] if explicit_roots else [])
+        assert not overlay.exists()
+
+
+def _apply_uv_fixture_ownership(ownership: str, record: Path, foreign_record: Path, generated: Path) -> None:
+    if ownership == "same_owner":
+        record.write_text(record.read_text() + foreign_record.read_text())
+        foreign_record.unlink()
+        return
+    if ownership == "outside_script":
+        record.write_text(record.read_text() + "../../../bin/tool.py,,\n/opt/external/tool.py,,\n")
+        return
+    if ownership == "missing":
+        record.unlink()
+        return
+    if ownership == "unrecorded_generated":
+        record.write_text(
+            "".join(line for line in record.read_text().splitlines(keepends=True) if generated.name not in line)
+        )
+        return
+    if ownership == "ambiguous":
+        site = record.parents[1]
+        _write_native_distribution_record(site, "duplicate", [generated.relative_to(site).as_posix()])
+        return
+    if ownership == "changed_digest":
+        generated.write_bytes(b"VERSION='changed after record'\n")
+        return
+    if ownership == "malformed":
+        record.write_text("malformed,record\n")
+
+
+@pytest.mark.parametrize("namespace", [False, True])
+@pytest.mark.parametrize("generated_name", ["_version.py", "_version.pyi"])
+@pytest.mark.parametrize(
+    "ownership",
+    [
+        "valid",
+        "same_owner",
+        "outside_script",
+        "missing",
+        "unrecorded_generated",
+        "ambiguous",
+        "changed_digest",
+        "malformed",
+    ],
+)
+def test_uv_overlay_excludes_shared_package_dependencies(tmp_path, namespace, generated_name, ownership):
+    project = tmp_path / "project"
+    package = "ns/customer" if namespace else "customer"
+    dependency = "ns/plugin" if namespace else ("otherlib" if ownership == "same_owner" else "customer/plugin")
+    source = project / "src" / package
+    source.mkdir(parents=True)
+    source_bytes = b"VALUE='source'\n"
+    (source / "__init__.py").write_bytes(source_bytes)
+    site = tmp_path / "site"
+    installed = site / package
+    installed.mkdir(parents=True)
+    (installed / "__init__.py").write_bytes(source_bytes)
+    (installed / generated_name).write_bytes(b"VERSION='built'\n")
+    foreign = site / dependency
+    foreign.mkdir(parents=True)
+    (foreign / "__init__.py").write_text(
+        "from pathlib import Path\nVALUE=Path(__file__).with_name('data.txt').read_text()\n"
+    )
+    (foreign / "data.txt").write_text("dependency resource\n")
+    record = _write_native_distribution_record(
+        site, "customer", [f"{package}/__init__.py", f"{package}/{generated_name}"]
+    )
+    foreign_record = _write_native_distribution_record(site, "plugin", [f"{dependency}/__init__.py"])
+    _apply_uv_fixture_ownership(ownership, record, foreign_record, installed / generated_name)
+    overlay = tmp_path / "overlay"
+    if ownership in {"ambiguous", "changed_digest", "malformed"}:
+        with pytest.raises(ProjectRuntimeError, match="project_native_source_ownership_invalid"):
+            native_project_runtime._bound_source_roots(project, site, installed=True, generated_destination=overlay)
+    else:
+        roots = native_project_runtime._bound_source_roots(project, site, installed=True, generated_destination=overlay)
+        assert roots == (["src"] if ownership in {"valid", "same_owner", "outside_script"} else [])
+    if ownership in {"valid", "same_owner", "outside_script"}:
+        _assert_only_generated_file(overlay, f"src/{package}/{generated_name}", b"VERSION='built'\n")
+        assert not (overlay / "src" / dependency).exists()
+    else:
+        assert not overlay.exists()
+    assert (foreign / "data.txt").read_text() == "dependency resource\n"
+    _assert_reviewed_source_preserved(source, generated_name, source_bytes)
+
+
+@pytest.mark.parametrize("ancestor", ["customer", "customer/sub"])
+@pytest.mark.parametrize("initializer", ["__init__.py", "__init__.pyi"])
+def test_uv_generated_ancestor_initializer_keeps_imports_on_reviewed_source(tmp_path, ancestor, initializer):
+    project = tmp_path / "project"
+    source = project / "src/customer/sub/module.py"
+    source.parent.mkdir(parents=True)
+    source.write_text("VALUE='original source'\n")
+    site = tmp_path / "site"
+    installed = site / "customer/sub/module.py"
+    installed.parent.mkdir(parents=True)
+    installed.write_bytes(source.read_bytes())
+    generated = site / ancestor / initializer
+    generated.write_text("READY=True\n")
+    _write_native_distribution_record(site, "customer", ["customer/sub/module.py", f"{ancestor}/{initializer}"])
+    overlay = tmp_path / "overlay"
+    roots = native_project_runtime._bound_source_roots(project, site, installed=True, generated_destination=overlay)
+    assert roots == ["src"]
+    staged = tmp_path / "staged"
+    shutil.copytree(project, staged)
+    if overlay.exists():
+        shutil.copytree(overlay, staged, dirs_exist_ok=True)
+    (staged / "src/customer/sub/module.py").write_text("VALUE='edited reviewed source'\n")
+    child = subprocess.run(
+        [
+            sys.executable,
+            "-I",
+            "-B",
+            "-c",
+            "import sys,json;sys.path[:0]=sys.argv[1:];import customer.sub.module as selected;"
+            + "print(json.dumps([selected.VALUE,selected.__file__]))",
+            str(staged / "src"),
+            str(site),
+        ],
+        check=True,
+        capture_output=True,
+        text=True,
+        timeout=10,
+    )
+    value, imported = json.loads(child.stdout)
+    assert value == "edited reviewed source"
+    assert Path(imported) == staged / "src/customer/sub/module.py"
+    assert (overlay / "src" / ancestor / initializer).read_bytes() == generated.read_bytes()
+    assert not (project / "src" / ancestor / initializer).exists()
+    assert source.read_text() == "VALUE='original source'\n"
+
+
+@pytest.mark.parametrize("budget", ["files", "bytes"])
+def test_source_index_excludes_separate_vcs_budget_and_preserves_runtime_validation(tmp_path, monkeypatch, budget):
+    source = tmp_path / "src/customer.py"
+    source.parent.mkdir()
+    source.write_text("VALUE = 1\n")
+    metadata = tmp_path / ".git/objects/pack/fixture.pack"
+    metadata.parent.mkdir(parents=True)
+    metadata.write_bytes(b"x" * 1024)
+    if budget == "files":
+        monkeypatch.setattr(native_project_runtime, "_MAX_RUNTIME_FILES", 2)
+        (metadata.parent / "fixture.idx").write_bytes(b"index")
+    else:
+        monkeypatch.setattr(native_project_runtime, "_MAX_RUNTIME_BYTES", 64)
+    index = native_project_runtime._source_suffix_index(tmp_path)
+    assert index[("customer.py",)] == [(native_project_runtime.PurePosixPath("src/customer.py"), source.stat().st_size)]
+    with pytest.raises(ProjectRuntimeError, match="runtime_bounds_exceeded"):
+        native_project_runtime._runtime_tree(tmp_path)
+    source.write_bytes(b"x" * 128)
+    if budget == "files":
+        for name in ("other.py", "third.py"):
+            (source.parent / name).touch()
+    with pytest.raises(ProjectRuntimeError, match="bounds_exceeded"):
+        native_project_runtime._source_suffix_index(tmp_path)
+
+
+def _pip_fixture_wheels(root: Path, payload: bytes) -> dict[str, str]:
+    root.mkdir()
+    name = "customer-1-py3-none-any.whl"
+    with zipfile.ZipFile(root / name, "w") as archive:
+        archive.writestr("customer/__init__.py", payload)
+    return {name: hashlib.sha256((root / name).read_bytes()).hexdigest()}
+
+
+def _pip_fixture_inventory(destination: Path) -> None:
+    (destination / "site-packages").mkdir()
+    (destination / "environment-inventory.json").write_text(
+        json.dumps(
+            {
+                "installed": [],
+                "environment": {"python_full_version": "3.11.16"},
+                "member_graphs": {},
+                "analyzer_conflicts": {},
+            }
+        )
+    )
+
+
+def _pip_fixture_phase(operation: str, inputs: Path, destination: Path, source: bytes, outcome: str) -> None:
+    destination.mkdir()
+    if operation == "hook":
+        request = json.loads((inputs / ".specfact-hook.json").read_text())
+        if request["operation"] == "wheel":
+            _pip_fixture_wheels(destination / "wheels", source)
+        (destination / "hook-result.json").write_text(json.dumps({"requirements": []}))
+    elif operation == "inspect":
+        assert len(list((inputs / "wheels").iterdir())) == 1
+        (destination / "wheel-requirements.json").write_text(json.dumps({"requirements": []}))
+    elif operation == "acquire":
+        wheels = destination / "wheels"
+        manifest = {}
+        if destination.name == "acquired" and outcome == "wheel-collision":
+            manifest = _pip_fixture_wheels(wheels, b"VALUE='changed during acquisition'\n")
+        else:
+            wheels.mkdir()
+        if destination.name == "acquired" and outcome == "manifest-mismatch":
+            manifest = {"missing-1-py3-none-any.whl": "0" * 64}
+        (destination / "wheel-manifest.json").write_text(json.dumps(manifest))
+    elif operation == "install":
+        if destination.name != "artifact" or outcome != "inventory-invalid":
+            _pip_fixture_inventory(destination)
+    else:
+        pytest.fail(f"Unexpected native preparation phase: {operation}")
+
+
+@pytest.mark.parametrize(
+    ("outcome", "diagnostic"),
+    [
+        ("complete", ""),
+        ("wheel-collision", "project_native_root_wheel_collision"),
+        ("manifest-mismatch", "project_native_wheel_digest_mismatch"),
+        ("inventory-invalid", "project_native_inventory_invalid"),
+    ],
+)
+def test_cold_pip_project_keeps_built_wheel_and_inventory_bound(tmp_path, monkeypatch, outcome, diagnostic):
+    project = tmp_path / "project"
+    source = project / "src/customer/__init__.py"
+    source.parent.mkdir(parents=True)
+    source_bytes = b"VALUE='reviewed project'\n"
+    source.write_bytes(source_bytes)
+    (project / "pyproject.toml").write_text(
+        '[project]\nname="customer"\nversion="1"\n[build-system]\nrequires=[]\nbuild-backend="setuptools.build_meta"\n'
+    )
+    plan = discover_project(project)
+    assert plan.manager == "pip"
+    runtime = SimpleNamespace(root=tmp_path / "capsule", environment_id="darwin-arm64-cp311")
+    artifact = tmp_path / "artifact"
+    calls: list[str] = []
+
+    def phase(_runtime, operation, inputs, destination):
+        calls.append(operation)
+        _pip_fixture_phase(operation, inputs, destination, source_bytes, outcome)
+
+    monkeypatch.setattr(native_project_runtime, "_run_pip_phase", phase)
+    if diagnostic:
+        with pytest.raises(ProjectRuntimeError, match=diagnostic):
+            native_project_runtime._prepare_project_on_demand(plan, runtime, artifact)
+        assert not (artifact / "inventory.json").exists()
+        return
+    inventory = native_project_runtime._prepare_project_on_demand(plan, runtime, artifact)
+    assert calls == ["acquire", "install", "hook", "hook", "inspect", "acquire", "install"]
+    assert inventory["native_preparation"]["build_hooks_executed"] is True
+    assert inventory["source_roots"] == ["src"]
+    assert source.read_bytes() == source_bytes
+    assert json.loads((artifact / "inventory.json").read_text()) == inventory

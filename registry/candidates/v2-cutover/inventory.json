@@ -1,0 +1,29 @@
+[
+  {
+    "module": "nold-ai/specfact-project",
+    "old_version": "0.41.27",
+    "new_version": "0.41.34",
+    "old_archive": "b434d4aa8f540516258b4fa8a5e51e6c34e7be7caeb5c265fa26d0f4a9658592",
+    "old_tree": "31c07805133a48366453a177581679ae6c95a492533832f5de9b28bb9fac9d42",
+    "new_archive": "4f704bff1647f3322fa5a712132b092d58e84b4548ecc97648e21e1934cf225f",
+    "new_tree": "8a31ae10aca054970dbde1910847848324a51ecc483e8bf7e5d7852d707c787b"
+  },
+  {
+    "module": "nold-ai/specfact-code-review",
+    "old_version": "0.49.76",
+    "new_version": "0.51.5",
+    "old_archive": "f9d80b6f166c5686fbe92c3fadfd34a546078ae31519b50a210778e7e598c97e",
+    "old_tree": "7f194dc7b8c933719bddffc5b0c824e7a22594c0aef7473cf52af988755c7be3",
+    "new_archive": "cffd6c0de604b0e2f4d9695fef38b403cb96eaf0612fd1726fa57e9c529fd09c",
+    "new_tree": "74071d3c82c92277fecfe6dd6e871fc13e987ee1e8f8f6963e4710a76da8ec38"
+  },
+  {
+    "module": "nold-ai/specfact-codebase",
+    "old_version": "0.41.16",
+    "new_version": "0.42.4",
+    "old_archive": "8cb2e0624889a180f4057698c094fc400b46879805a4d8934285fd007bebe44e",
+    "old_tree": "380de32b9f03d5f372e11d03b7edc19ec9810f9da9b8f7d5107418688f043c2b",
+    "new_archive": "426d09d2452c37e3af7b1e8ea5d58e4879e5a5144175aacdf55e085c2ee438ce",
+    "new_tree": "a050c28e7429e4907a253fa08f4d62c2f6dc722886a23a41e89ac11c485a1631"
+  }
+]

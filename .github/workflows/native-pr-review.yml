@@ -1,0 +1,228 @@
+# yaml-language-server: $schema=https://json.schemastore.org/github-workflow.json
+name: native-pr-review
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  independent-review:
+    name: independent signed native review
+    if: >-
+      github.repository == 'nold-ai/specfact-cli-modules' &&
+      ((github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.base.repo.full_name == github.repository) ||
+      (github.event_name == 'push' && github.ref_protected &&
+      (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/dev')))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Checkout exact head
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Set up project Python
+        id: project-python
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: "3.11.15"
+      - name: Set up controller Python
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: "3.12.13"
+      - name: Install independent signed reviewer
+        env:
+          EVENT_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+          EVENT_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          set -euo pipefail
+          trusted="$RUNNER_TEMP/native-independent-review"
+          mkdir -m 0700 "$trusted" "$trusted/home" "$trusted/output"
+          python -I -m venv "$trusted/venv"
+          printf '%s\n' 'typer==0.27.0' > "$trusted/controller-constraints.txt"
+          "$trusted/venv/bin/python" -I -m pip install specfact-cli==0.55.4 -c "$trusted/controller-constraints.txt"
+          base="$(git merge-base "$EVENT_HEAD" "$EVENT_BASE")"
+          git show "$base:pyproject.toml" > "$trusted/base-pyproject.toml"
+          git show "$base:packages/specfact-code-review/src/specfact_code_review/resources/contracts/pr-range-v1-toolchain-lock.json" > "$trusted/analyzer-lock.json"
+          "$trusted/venv/bin/python" -I - "$trusted" <<'PYTHON'
+          import json, sys, tomllib
+          from pathlib import Path
+          from packaging.requirements import Requirement
+          root = Path(sys.argv[1])
+          config = tomllib.loads((root / "base-pyproject.toml").read_text())
+          dependencies = config["tool"]["hatch"]["envs"]["default"]["dependencies"]
+          lock = json.loads((root / "analyzer-lock.json").read_text())
+          environment = next(item for item in lock["environments"] if item["python_abi"] == "cp312" and item["os"] == "linux")
+          pins = environment["wheelhouse"]["direct_requirements"]
+          ruff = next(item for item in pins if item["normalized_name"] == "ruff")
+          controller_dependencies = [item for item in dependencies if Requirement(item).name not in {"ruff", "semgrep"}]
+          controller_dependencies.append("ruff" + ruff["specifier"])
+          (root / "requirements.txt").write_text("\n".join(controller_dependencies) + "\n")
+          (root / "constraints.txt").write_text("\n".join(item["normalized_name"] + item["specifier"] for item in pins) + "\n")
+          semgrep = next(item for item in pins if item["normalized_name"] == "semgrep")
+          (root / "semgrep-requirement.txt").write_text("semgrep" + semgrep["specifier"] + "\n")
+          wheels = environment["wheelhouse"]["wheels"]
+          (root / "semgrep-constraints.txt").write_text("\n".join(item["normalized_name"] + "==" + item["version"] for item in wheels) + "\n")
+          PYTHON
+          "$trusted/venv/bin/python" -I -m pip install -r "$trusted/requirements.txt" -c "$trusted/constraints.txt" -c "$trusted/controller-constraints.txt"
+          python -I -m venv "$trusted/semgrep"
+          "$trusted/semgrep/bin/python" -I -m pip install -r "$trusted/semgrep-requirement.txt" -c "$trusted/semgrep-constraints.txt"
+          # This release remains the independent reviewer even as the live registry advances.
+          registry_commit=209b4ed835187ea857d1fa847abdd351f6f6232a
+          mirror="$trusted/historical-registry"
+          mkdir -m 0700 "$mirror"
+          reviewer=specfact-code-review-0.51.2.tar.gz
+          archives=("$reviewer" specfact-codebase-0.41.16.tar.gz specfact-project-0.41.27.tar.gz
+            specfact-requirements-0.5.1.tar.gz)
+          registry_paths=(registry/index.json)
+          for archive in "${archives[@]}"; do
+            registry_paths+=("registry/modules/$archive" "registry/modules/$archive.sha256"
+              "registry/signatures/${archive%.gz}.sig")
+          done
+          git archive "$registry_commit" "${registry_paths[@]}" | tar -xf - -C "$mirror"
+          (cd "$mirror/registry/modules" && sha256sum --check --strict - <<'ARCHIVES'
+          dca4ffc795c54835d437f005c50613b5b42cb401d6937261b4508a92c5fd67b7  specfact-code-review-0.51.2.tar.gz
+          8cb2e0624889a180f4057698c094fc400b46879805a4d8934285fd007bebe44e  specfact-codebase-0.41.16.tar.gz
+          b434d4aa8f540516258b4fa8a5e51e6c34e7be7caeb5c265fa26d0f4a9658592  specfact-project-0.41.27.tar.gz
+          2325fb2187801bef536b294453763de57e2e66a73a4162a8bfda461f195e4449  specfact-requirements-0.5.1.tar.gz
+          ARCHIVES
+          )
+          cd "$trusted"
+          env -i HOME="$trusted/home" PATH="$trusted/venv/bin:/usr/bin:/bin" SPECFACT_MODULES_BRANCH=main \
+            SPECFACT_REGISTRY_INDEX_URL="file://$mirror/registry/index.json" SPECFACT_ALLOW_UNSIGNED=0 \
+            "$trusted/venv/bin/python" -I -m specfact_cli.cli \
+            module install nold-ai/specfact-code-review --scope user --version 0.51.2 --source marketplace
+          cp "$GITHUB_WORKSPACE/scripts/native_pr_review.py" "$trusted/native_pr_review.py"
+      - name: Apply verified CrossHair compatibility patch
+        shell: bash
+        run: |
+          set -euo pipefail
+          python="$RUNNER_TEMP/native-independent-review/venv/bin/python"
+          site="$("$python" -I -c 'import sysconfig; print(sysconfig.get_path("purelib"))')"
+          patch="$GITHUB_WORKSPACE/.github/patches/crosshair-0.0.109-native-review.patch"
+          cd "$site"
+          sha256sum -c /dev/stdin <<'ORIGINAL'
+          86c4c6d34f48ee8c0bd16e4791485aa016bda8284491813dd2217bc9583aa986  crosshair/core.py
+          a6783e90170fec0f02af0526ae1400c7f9d72f2ab66a6cd487078d2a5009aa9f  crosshair/dynamic_typing.py
+          b386c0e7a31ce603cad652a86252e4e4815d4f21be256b65c9b0791ee2fce969  crosshair/main.py
+          be04ae773581759e9ed2d8887d1e2e5781683672b73cf7c18014a1e3f59f5b8b  crosshair/util.py
+          e29f7d280521bb593e39cb484fa597d9815b55a30257a0431142cdbd014e3461  crosshair/register_contract.py
+          ORIGINAL
+          git apply "$patch"
+          sha256sum -c /dev/stdin <<'PATCHED'
+          202bb8a2211a01bfd3cee3a3674b71f40ee9accd34447dcceca47dea5c3324b5  crosshair/core.py
+          a698815202099fd262354c5aeabcb8346a478f2cc9fdab0b43c0770ead9a8ab6  crosshair/dynamic_typing.py
+          ec45d5719e0a983363210cb71f8bac88782264f4b181eec4335f3e8c9255064d  crosshair/main.py
+          efc4d03cad0b4e6f943255304c8bbfa5243dd237bde48a664463d5c6e0b56f05  crosshair/util.py
+          c7504cd89b890ff8a61de71439ca6e1c205035c80d83e8a371386323a19133bc  crosshair/register_contract.py
+          PATCHED
+      - name: Verify immutable core registry APIs
+        run: |
+          set -euo pipefail
+          trusted="$RUNNER_TEMP/native-independent-review"
+          cd "$trusted"
+          env -i HOME="$trusted/home" PATH="$trusted/venv/bin:/usr/bin:/bin" \
+            "$trusted/venv/bin/python" -I - <<'PYTHON'
+          from importlib import import_module
+          from importlib.metadata import version
+          assert version("specfact-cli") == "0.55.4"
+          assert version("typer") == "0.27.0"
+          for name, entry in (
+              ("module_discovery", "discover_all_modules_for_project_with_shadowed"),
+              ("module_installer", "verify_module_artifact"),
+          ):
+              assert callable(getattr(import_module(f"specfact_cli.registry.{name}"), entry))
+          PYTHON
+      - name: Resolve paired core for candidate tests
+        id: candidate-core
+        shell: bash
+        env:
+          CANDIDATE_BRANCH: ${{ github.head_ref || github.ref_name }}
+          EVENT_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT_BASE" = "209b4ed835187ea857d1fa847abdd351f6f6232a" ]; then
+            echo "commit=4ebf165da309f61342287b11d219834e37f4cea0" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          ref="refs/heads/$CANDIDATE_BRANCH"
+          git check-ref-format "$ref"
+          if remote_ref=$(git ls-remote --exit-code --heads https://github.com/nold-ai/specfact-cli.git "$ref"); then
+            read -r commit resolved_ref <<< "$remote_ref"
+            [[ "$commit" =~ ^[0-9a-f]{40}$ && "$resolved_ref" == "$ref" ]]
+            echo "commit=$commit" >> "$GITHUB_OUTPUT"
+          else
+            result=$?
+            if [ "$result" -ne 2 ]; then
+              exit "$result"
+            fi
+          fi
+      - name: Checkout paired core for candidate tests
+        if: steps.candidate-core.outputs.commit != ''
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        with:
+          repository: nold-ai/specfact-cli
+          ref: ${{ steps.candidate-core.outputs.commit }}
+          path: specfact-cli
+          persist-credentials: false
+      - name: Bootstrap native repository environment
+        env:
+          SPECFACT_CLI_REPO: ${{ steps.candidate-core.outputs.commit != '' && format('{0}/specfact-cli', github.workspace) || '' }}
+        run: |
+          set -euo pipefail
+          python -m pip install hatch==1.18.1
+          if [[ -z "$SPECFACT_CLI_REPO" ]]; then
+            # The released core fixture needs the same Typer API as the controller.
+            export PIP_CONSTRAINT="$RUNNER_TEMP/native-independent-review/controller-constraints.txt"
+            test -s "$PIP_CONSTRAINT"
+          fi
+          trusted="$RUNNER_TEMP/native-independent-review"
+          project_env=(env -i "HOME=$trusted/home" "TMPDIR=$RUNNER_TEMP"
+            "PATH=$PATH" "SPECFACT_CLI_REPO=$SPECFACT_CLI_REPO" "PIP_CONSTRAINT=${PIP_CONSTRAINT:-}")
+          "${project_env[@]}" hatch run python -m pip --version
+          "${project_env[@]}" hatch run dev-deps
+      - name: Capture exact native subject
+        env:
+          EVENT_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+          EVENT_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          set -euo pipefail
+          trusted="$RUNNER_TEMP/native-independent-review"
+          base="$(git merge-base "$EVENT_HEAD" "$EVENT_BASE")"
+          git -c core.hooksPath=/dev/null worktree add --detach "$trusted/subject" "$EVENT_HEAD"
+          git -C "$trusted/subject" -c core.hooksPath=/dev/null reset --soft "$base"
+          ln -s "$GITHUB_WORKSPACE/.venv" "$trusted/subject/.venv"
+          echo "NATIVE_REVIEW_HEAD=$EVENT_HEAD" >> "$GITHUB_ENV"
+          echo "NATIVE_REVIEW_BASE=$base" >> "$GITHUB_ENV"
+      - name: Run complete independent native review
+        env:
+          NATIVE_REVIEW_PROJECT_CORE: ${{ steps.candidate-core.outputs.commit != '' && format('{0}/specfact-cli', github.workspace) || '' }}
+          SPECFACT_HATCH_PROJECT_PYTHON: ${{ steps.project-python.outputs.python-path }}
+        run: |
+          set -euo pipefail
+          trusted="$RUNNER_TEMP/native-independent-review"
+          project_paths="$(find "$trusted/subject/packages" -mindepth 2 -maxdepth 2 -type d -name src -print | sort | paste -sd : -)"
+          project_paths="$trusted/subject/src:$project_paths:$trusted/subject"
+          cd "$trusted"
+          env -i HOME="$trusted/home" TMPDIR="$RUNNER_TEMP" \
+            PATH="$trusted/venv/bin:$trusted/semgrep/bin:$(dirname "$SPECFACT_HATCH_PROJECT_PYTHON"):$(dirname "$(command -v hatch)"):/usr/local/bin:/usr/bin:/bin" \
+            PYTHONPATH="$project_paths" SPECFACT_MODULES_BRANCH=main \
+            NATIVE_REVIEW_HEAD="$NATIVE_REVIEW_HEAD" NATIVE_REVIEW_BASE="$NATIVE_REVIEW_BASE" \
+            NATIVE_REVIEW_PROJECT_CORE="$NATIVE_REVIEW_PROJECT_CORE" SPECFACT_ALLOW_UNSIGNED=0 \
+            SPECFACT_HATCH_PROJECT_PYTHON="$SPECFACT_HATCH_PROJECT_PYTHON" \
+            SPECFACT_HATCH_EXECUTABLE="$(command -v hatch)" \
+            SPECFACT_HATCH_PROOF_WORKSPACE="$trusted/hatch-proof" \
+            "$trusted/venv/bin/python" -I "$trusted/native_pr_review.py" \
+            --subject "$trusted/subject" --project-python "$GITHUB_WORKSPACE/.venv/bin/python" \
+            --output "$trusted/output"
+      - name: Upload exact-head native review evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: native-review-${{ github.event.pull_request.head.sha || github.sha }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/native-independent-review/output/
+          if-no-files-found: error
