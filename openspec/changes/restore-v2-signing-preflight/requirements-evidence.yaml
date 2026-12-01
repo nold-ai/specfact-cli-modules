@@ -1,0 +1,50 @@
+schema_version: '2'
+requirements:
+  openspec:restore-v2-signing-preflight:ci-integration:protected-replacement-signing-key-preflight:
+    rationale: Maintainers can verify protected V2 credentials without producing package signatures.
+    stakeholder_refs: [docs/authoring/module-signing.md]
+    touchpoints:
+      - id: signing-key-preflight
+        kind: workflow
+        locator: .github/workflows/sign-modules.yml
+    verification_cases:
+      - case_id: SIGNING-KEY-PREFLIGHT-PROTECTED-DISPATCH
+        scenario_id: protected-replacement-signing-key-preflight
+        method: test
+        selector:
+          runner: pytest
+          node_id: tests/unit/workflows/test_sign_modules_hardening.py::test_replacement_key_preflight_is_an_explicit_protected_dispatch
+        intent: Keep private-key access behind an explicit dispatch on a protected branch.
+        observable: Public verification remains unconditional and the protected preflight defaults off.
+      - case_id: SIGNING-KEY-PREFLIGHT-CHALLENGE
+        scenario_id: protected-replacement-signing-key-preflight
+        method: test
+        selector:
+          runner: pytest
+          node_id: tests/unit/workflows/test_sign_modules_hardening.py::test_replacement_key_preflight_checks_disposable_keys
+        intent: Verify the replacement key with a temporary challenge bound to the checked-out commit.
+        observable: A matching test key and fingerprint pass, mismatches fail, and proof files are removed.
+  openspec:restore-v2-signing-preflight:local-native-pre-commit:independent-staged-review-in-the-ordinary-local-hook:
+    rationale: Preserve exact staged review when the legacy capsule has no admitted local runtime.
+    stakeholder_refs: [docs/authoring/module-signing.md]
+    touchpoints:
+      - id: local-native-review-hook
+        kind: script
+        locator: scripts/pre_commit_native_review.sh
+    verification_cases:
+      - case_id: SIGNING-NATIVE-PRE-COMMIT-SELECTION
+        scenario_id: independent-staged-review-in-the-ordinary-local-hook
+        method: test
+        selector:
+          runner: pytest
+          node_id: tests/unit/workflows/test_native_pre_commit_hook.py::test_local_hook_selects_explicit_independent_native_review
+        intent: Keep independent native review in the ordinary hook and preserve the existing mode.
+        observable: The hook selects the explicitly provisioned independent runner or its previous path.
+      - case_id: SIGNING-NATIVE-PRE-COMMIT-IMAGE-PIN
+        scenario_id: independent-staged-review-in-the-ordinary-local-hook
+        method: test
+        selector:
+          runner: pytest
+          node_id: tests/unit/workflows/test_native_pre_commit_hook.py::test_local_native_review_rejects_a_mutable_image_tag
+        intent: Require immutable review tooling before materializing the staged subject.
+        observable: The hook rejects a mutable image tag before starting the runner.

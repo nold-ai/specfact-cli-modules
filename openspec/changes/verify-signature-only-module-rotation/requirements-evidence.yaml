@@ -69,9 +69,9 @@ requirements:
         method: test
         selector:
           runner: pytest
-          node_id: tests/unit/workflows/test_sign_modules_hardening.py::test_only_protected_main_reproducibility_can_use_signing_secrets
+          node_id: tests/unit/workflows/test_sign_modules_hardening.py::test_protected_main_reproducibility_uses_signing_secrets
         intent: Allow V2 secrets in the protected main reproducibility job.
-        observable: The only key-consuming job requires a protected main push and the module-signing environment.
+        observable: Package signature reproducibility requires a protected main push and the module-signing environment.
       - case_id: SIGNING-FROZEN-TREE
         scenario_id: separate-public-verification-from-replacement-signing
         method: test

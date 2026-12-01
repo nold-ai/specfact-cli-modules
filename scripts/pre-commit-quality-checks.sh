@@ -316,7 +316,20 @@ run_lint_if_staged_python() {
 }
 
 run_code_review_gate() {
+  local native_image="${SPECFACT_CODE_REVIEW_NATIVE_IMAGE:-}"
   local deferral="${SPECFACT_CODE_REVIEW_DEFER_TO_CI:-}"
+  if [[ -n "${native_image}" ]]; then
+    if [[ -n "${deferral}" ]]; then
+      error "Choose either independent local native review or the approved hosted deferral."
+      exit 1
+    fi
+    if bash scripts/pre_commit_native_review.sh "${native_image}"; then
+      success "Independent signed native pre-commit review passed."
+      return
+    fi
+    error "Independent signed native pre-commit review failed."
+    exit 1
+  fi
   if [[ -n "${deferral}" ]]; then
     local branch
     branch="$(git branch --show-current)"

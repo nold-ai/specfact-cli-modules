@@ -145,9 +145,23 @@ python scripts/verify-modules-signature.py --require-signature --payload-from-fi
 
 The `sign-modules.yml` workflow verifies manifests with the tracked replacement public key. PR reviews leave contributor branches untouched. On protected `main` pushes, **Assert signing reproducibility** uses the `module-signing` environment to reproduce V2 signatures and check frozen bundles against the cutoff. The job writes no signatures to the repository.
 
+### Verify the V2 signing key
+
+From the Modules repository, dispatch the registered workflow on protected `dev`:
+
+```bash
+gh workflow run sign-modules.yml --ref dev -F key_preflight=true
+```
+
+In the workflow run, confirm the commit matches the intended `dev` head and **Verify replacement signing key** passed. That job verifies a disposable challenge against the pinned replacement public key.
+
 ### Pre-commit
 
 The first pre-commit hook runs **`scripts/pre-commit-verify-modules-signature.sh`**, which mirrors CI: **`--require-signature` on branch `main`**, or when **`GITHUB_BASE_REF=main`** in Actions pull-request contexts; otherwise it verifies payload checksums and version bumps without requiring a signature. On non-main branches, an existing signature with no locally available public key is not treated as checksum drift. If repair is needed, the hook runs `sign-modules.py --staged-only --base-ref HEAD --bump-version patch --allow-unsigned --payload-from-filesystem` (patch-bumping versions that still match `HEAD`) and re-stages only manifests for module payloads staged in the pending commit; it never rewrites unrelated manifests. It does **not** rewrite **`registry/`** (publish workflows own signed artifacts and index updates). **`yaml-lint`** allows a semver **ahead** manifest vs **`registry/index.json`** until **`publish-modules`** reconciles.
+
+When the legacy reviewer has no admitted local capsule, provision an independent Linux review image from trusted Dev and set `SPECFACT_CODE_REVIEW_NATIVE_IMAGE` to its local `sha256:` image ID before committing. Use the controller and tool versions from `.github/workflows/native-pr-review.yml`. The image needs the controller and project environment at `/opt/customer`, the pinned Semgrep executable under `/opt/review-tools/bin`, the Hatch project Python at `/opt/review-python/cpython-3.11.15-linux-x86_64-gnu`, and the verified reviewer installation under `/opt/review-modules`.
+
+The hook sends only a disposable copy of the exact staged subject to the runner. It writes the independent result to `.specfact/reports/native-pre-commit-review.json`. Git signs the commit after the ordinary hooks pass.
 
 ## Rotation Procedure
 
