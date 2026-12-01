@@ -7,14 +7,19 @@ from __future__ import annotations
 import argparse
 import base64
 import hashlib
+import importlib.util
 import json
 import os
+import py_compile
+import stat
+import struct
 import subprocess
 import sys
+import tempfile
 from collections.abc import Callable
 from functools import wraps
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, TypeVar, cast
+from typing import TYPE_CHECKING, Any, BinaryIO, TypeVar, cast
 
 import yaml
 
@@ -446,6 +451,126 @@ def _verify_version_bumps(base_ref: str, *, allow_signature_rotation: bool = Tru
     return failures
 
 
+_RELEASE_CACHE_IMPORT_REFERENCE = """
+from importlib.machinery import SourceFileLoader
+from importlib.util import cache_from_source
+from pathlib import Path
+import sys
+
+temporary_source, canonical_filename = sys.argv[1:]
+
+
+class ReferenceLoader(SourceFileLoader):
+    def source_to_code(self, data, path, *args, **kwargs):
+        return super().source_to_code(data, canonical_filename, *args, **kwargs)
+
+
+loader = ReferenceLoader("_specfact_cutoff_reference", temporary_source)
+loader.get_code(loader.name)
+sys.stdout.buffer.write(Path(cache_from_source(temporary_source)).read_bytes()[16:])
+"""
+
+
+def _release_cache_source(cache: Path) -> tuple[Path, int] | None:
+    try:
+        source = Path(importlib.util.source_from_cache(str(cache)))
+    except ValueError:
+        return None
+    for optimization in (0, 1, 2):
+        expected = importlib.util.cache_from_source(str(source), optimization=str(optimization) if optimization else "")
+        if cache == Path(expected):
+            return source, optimization
+    return None
+
+
+def _release_cache_header_matches(header: bytes, source: Path, payload: bytes) -> bool:
+    if len(header) != 16 or header[:4] != importlib.util.MAGIC_NUMBER:
+        return False
+    flags = int.from_bytes(header[4:8], "little")
+    if flags in (1, 3):
+        return header[8:] == importlib.util.source_hash(payload)
+    stamp = struct.pack("<II", int(source.stat().st_mtime) & 0xFFFFFFFF, len(payload) & 0xFFFFFFFF)
+    return flags == 0 and header[8:] == stamp
+
+
+def _release_cache_body_matches(stream: BinaryIO, source: Path, payload: bytes, optimization: int) -> bool:
+    """Compare compiler output without reading candidate code in either compiler."""
+    with tempfile.TemporaryDirectory(prefix="specfact-release-cache-") as directory:
+        temporary = Path(directory)
+        reference_source = temporary / "source.py"
+        reference_cache = temporary / "compiled.pyc"
+        reference_source.write_bytes(payload)
+        py_compile.compile(
+            str(reference_source), cfile=str(reference_cache), dfile=str(source), doraise=True, optimize=optimization
+        )
+        expected = reference_cache.read_bytes()[16:]
+        if stream.read(len(expected) + 1) == expected:
+            return True
+
+        # The standard loader can serialize code differently from py_compile.
+        # It sees only the private source copy. The real path labels the code object.
+        flags = ["-" + "O" * optimization] if optimization else []
+        imported = subprocess.run(
+            [
+                sys.executable,
+                "-I",
+                "-S",
+                *flags,
+                "-c",
+                _RELEASE_CACHE_IMPORT_REFERENCE,
+                str(reference_source),
+                str(source),
+            ],
+            cwd=temporary,
+            env={},
+            capture_output=True,
+            check=True,
+            timeout=10,
+        ).stdout
+        stream.seek(16)
+        return bool(imported) and stream.read(len(imported) + 1) == imported
+
+
+def _release_cache_matches(cache: Path, root: Path, entries: dict[str, str], tracked: set[str]) -> bool:
+    binding = _release_cache_source(cache)
+    if binding is None or cache.relative_to(root).as_posix() in tracked:
+        return False
+    source, optimization = binding
+    expected = entries.get(source.relative_to(root).as_posix())
+    if expected is None:
+        return False
+    try:
+        payload = source.read_bytes()
+        if hashlib.sha256(payload).hexdigest() != expected:
+            return False
+        with cache.open("rb") as stream:
+            return _release_cache_header_matches(stream.read(16), source, payload) and _release_cache_body_matches(
+                stream, source, payload, optimization
+            )
+    except (OSError, py_compile.PyCompileError, subprocess.SubprocessError):
+        return False
+
+
+def _verify_release_caches(caches: list[Path], root: Path, entries: dict[str, str]) -> None:
+    if not caches:
+        return
+    try:
+        listing = subprocess.run(
+            ["git", "-c", "core.fsmonitor=false", "ls-files", "-z", "--"],
+            cwd=root,
+            env={"PATH": os.defpath},
+            capture_output=True,
+            check=True,
+            timeout=10,
+        ).stdout
+    except (OSError, subprocess.SubprocessError) as err:
+        raise ValueError("Cannot verify release bytecode cache tracking") from err
+    tracked = {os.fsdecode(name) for name in listing.split(b"\0")}
+    for cache in caches:
+        if not _release_cache_matches(cache, root, entries, tracked):
+            raise ValueError(f"Untrusted release bytecode cache: {cache.relative_to(root).as_posix()}")
+
+
 def _matches_published_cutoff(manifest_path: Path, raw: dict[str, Any]) -> bool:
     inventory_path = Path(__file__).resolve().parents[1] / "ci" / "official-module-release-cutoff.json"
     if not inventory_path.is_file():
@@ -456,17 +581,27 @@ def _matches_published_cutoff(manifest_path: Path, raw: dict[str, Any]) -> bool:
     if expected is None:
         return False
     root = manifest_path.parent
-    entries: dict[str, str] = {}
     if root.is_symlink():
         raise ValueError("Release module root must not be a symlink")
+    root = root.resolve()
+    entries: dict[str, str] = {}
+    caches: list[Path] = []
     for path in root.rglob("*"):
-        if path.is_symlink():
+        mode = path.lstat().st_mode
+        if stat.S_ISLNK(mode):
             raise ValueError("Release module tree must not contain symlinks")
-        if path.is_file():
-            entries[path.relative_to(root).as_posix()] = hashlib.sha256(path.read_bytes()).hexdigest()
+        if stat.S_ISDIR(mode):
+            continue
+        if not stat.S_ISREG(mode):
+            raise ValueError("Release module tree must contain only regular files")
+        if path.parent.name == "__pycache__" and path.suffix == ".pyc":
+            caches.append(path)
+            continue
+        entries[path.relative_to(root).as_posix()] = hashlib.sha256(path.read_bytes()).hexdigest()
     digest = hashlib.sha256("\n".join(f"{name}:{entries[name]}" for name in sorted(entries)).encode()).hexdigest()
     if digest != expected["tree"]:
         raise ValueError("Published module files do not match the approved release cutoff")
+    _verify_release_caches(caches, root, entries)
     return True
 
 

@@ -3,6 +3,8 @@ from __future__ import annotations
 import base64
 import hashlib
 import json
+import os
+import py_compile
 import shutil
 import subprocess
 import sys
@@ -177,3 +179,143 @@ def test_reproducibility_step_checks_cutoff_and_replacement(tmp_path: Path, case
     else:
         assert result.returncode != 0
         assert expected in result.stderr
+
+
+@pytest.fixture
+def cutoff_workspace(tmp_path: Path) -> tuple[Path, Path, Path]:
+    scripts = tmp_path / "scripts"
+    scripts.mkdir()
+    verifier = scripts / VERIFIER.name
+    shutil.copyfile(VERIFIER, verifier)
+    ci = tmp_path / "ci"
+    ci.mkdir()
+    manifest = tmp_path / "packages/frozen/module-package.yaml"
+    manifest.parent.mkdir(parents=True)
+    manifest.write_text("name: nold-ai/specfact-frozen\nversion: 1.0.0\n", encoding="utf-8")
+    source = manifest.with_name("commands.py")
+    source.write_text("VALUE = 42\n", encoding="utf-8")
+    entries = [f"{path.name}:{hashlib.sha256(path.read_bytes()).hexdigest()}" for path in sorted((manifest, source))]
+    digest = hashlib.sha256("\n".join(entries).encode()).hexdigest()
+    (ci / "official-module-release-cutoff.json").write_text(
+        json.dumps({"archives": {"nold-ai/specfact-frozen": {"1.0.0": {"tree": digest}}}}), encoding="utf-8"
+    )
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+    subprocess.run(["git", "-C", str(tmp_path), "add", "--", str(manifest), str(source)], check=True)
+    return verifier, manifest, source
+
+
+@pytest.mark.parametrize(
+    ("case", "error"),
+    [
+        ("generated", None),
+        ("imported", None),
+        ("optimized", None),
+        ("hash-based", None),
+        ("orphan", "Untrusted release bytecode cache"),
+        ("tampered", "Untrusted release bytecode cache"),
+        ("tracked", "Untrusted release bytecode cache"),
+        ("symlink", "Release module tree must not contain symlinks"),
+        ("changed-source", "do not match the approved release cutoff"),
+        ("added-non-cache", "do not match the approved release cutoff"),
+    ],
+)
+def test_cutoff_accepts_only_authentic_untracked_bytecode(
+    cutoff_workspace: tuple[Path, Path, Path], case: str, error: str | None
+) -> None:
+    verifier_path, manifest, source = cutoff_workspace
+    verifier = run_path(str(verifier_path), run_name="specfact_cutoff_test_verifier")["verify_manifest"]
+    assert verifier(manifest, require_signature=True, public_key_pem="", payload_from_filesystem=True) == "filesystem"
+
+    cache_source = source.with_name("orphan.py") if case == "orphan" else source
+    if case == "orphan":
+        cache_source.write_bytes(source.read_bytes())
+    policy = py_compile.PycInvalidationMode.CHECKED_HASH if case == "hash-based" else None
+    compiled = py_compile.compile(
+        str(cache_source), doraise=True, optimize=int(case == "optimized"), invalidation_mode=policy
+    )
+    assert compiled is not None
+    cache = Path(compiled)
+    if case == "imported":
+        cache.unlink()
+        subprocess.run(
+            [
+                sys.executable,
+                "-I",
+                "-S",
+                "-c",
+                "import importlib.machinery, sys; "
+                "importlib.machinery.SourceFileLoader('cutoff_fixture', sys.argv[1]).get_code('cutoff_fixture')",
+                str(source),
+            ],
+            check=True,
+        )
+    if case == "orphan":
+        cache_source.unlink()
+    elif case == "tampered":
+        cache.write_bytes(cache.read_bytes() + b"extra")
+    elif case == "tracked":
+        subprocess.run(["git", "-C", str(manifest.parent), "add", "-f", "--", str(cache)], check=True)
+    elif case == "symlink":
+        cache.unlink()
+        cache.symlink_to(source)
+    elif case == "changed-source":
+        source.write_text("VALUE = 43\n", encoding="utf-8")
+    elif case == "added-non-cache":
+        cache.with_name("extra.txt").write_text("extra", encoding="utf-8")
+
+    if error is not None:
+        with pytest.raises(ValueError, match=error):
+            verifier(manifest, require_signature=True, public_key_pem="", payload_from_filesystem=True)
+    else:
+        assert (
+            verifier(manifest, require_signature=True, public_key_pem="", payload_from_filesystem=True) == "filesystem"
+        )
+
+
+def test_cutoff_cache_reference_cannot_open_candidate_paths(
+    cutoff_workspace: tuple[Path, Path, Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    verifier_path, manifest, source = cutoff_workspace
+    verifier = run_path(str(verifier_path), run_name="specfact_cache_reference_verifier")["verify_manifest"]
+    compiled = py_compile.compile(str(source), doraise=True)
+    assert compiled is not None
+    cache = Path(compiled)
+    cache.write_bytes(cache.read_bytes() + b"untrusted bytes")
+    real_run = subprocess.run
+    inspected = []
+
+    def audit_reference(args, **kwargs):
+        if args[:3] == [sys.executable, "-I", "-S"]:
+            assert kwargs["env"] == {}
+            temporary_source, canonical = map(Path, args[-2:])
+            assert temporary_source.parent == kwargs["cwd"] and temporary_source.read_bytes() == source.read_bytes()
+            assert canonical == source and temporary_source != canonical
+            audit = f"""
+import os, sys
+def deny_candidate_reads(event, args):
+    if event == "open" and isinstance(args[0], (bytes, str)):
+        if os.path.realpath(os.fsdecode(args[0])).startswith({str(source.parent) + "/"!r}):
+            raise AssertionError("reference compiler opened candidate files")
+sys.addaudithook(deny_candidate_reads)
+"""
+            command = [*args]
+            command[command.index("-c") + 1] = audit + args[command.index("-c") + 1]
+            result = real_run(command, **kwargs)
+            inspected.append(result.returncode)
+            return result
+        return real_run(args, **kwargs)
+
+    monkeypatch.setattr(subprocess, "run", audit_reference)
+    with pytest.raises(ValueError, match="Untrusted release bytecode cache"):
+        verifier(manifest, require_signature=True, public_key_pem="", payload_from_filesystem=True)
+    assert inspected == [0]
+
+
+@pytest.mark.skipif(not hasattr(os, "mkfifo"), reason="POSIX special-file regression")
+def test_cutoff_rejects_non_regular_files(cutoff_workspace: tuple[Path, Path, Path]) -> None:
+    verifier_path, manifest, _ = cutoff_workspace
+    os.mkfifo(manifest.with_name("unexpected.fifo"))
+    verifier = run_path(str(verifier_path), run_name="specfact_special_file_cutoff_verifier")["verify_manifest"]
+
+    with pytest.raises(ValueError, match="Release module tree must contain only regular files"):
+        verifier(manifest, require_signature=True, public_key_pem="", payload_from_filesystem=True)

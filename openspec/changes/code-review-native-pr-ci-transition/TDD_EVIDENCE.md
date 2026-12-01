@@ -242,3 +242,22 @@ seconds. That is a local comparator, while the hosted timeout establishes
 the need for a larger generator-only hard deadline. Analysis inputs,
 per-path limits and assertions stay the same.
 [Exact hosted 3.13 timeout](https://github.com/nold-ai/specfact-cli-modules/actions/runs/46725361698/job/142934750507)
+
+## 1 December 2026 cutoff bytecode review
+
+The strict verifier at `5b8d8cb220b760fb832af3ddcdaf9237f0b13957` verified all
+seven clean package manifests. With unchanged tracked bytes, standard CPython
+`py_compile` caches caused all four cutoff-listed Backlog, Govern, Requirements
+and Spec packages to fail. The runtime installer already authenticates
+selectable caches against cutoff-listed source. The standalone verifier has
+only standard-library and verification dependencies. It must keep that
+independent trust boundary, the exact approved inventory and the archive
+publication rules.
+[Exact review finding](https://github.com/nold-ai/specfact-cli-modules/pull/537#discussion_r4761116502)
+
+The cutoff keeps all non-cache bytes in its original tree digest. A POSIX
+FIFO fixture reproduced a separate skipped-entry failure on the touched
+traversal. The updated boundary rejects special entries and symlinks before
+considering cache eligibility. A disposable compiler audit forbids opening
+candidate paths, and standard loader output across the four real cutoff trees
+verifies with no changes to the manifest, registry or release inventory bytes.
