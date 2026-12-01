@@ -9,4 +9,4 @@
 
 - [x] 2.1 Prove the existing hook cannot select independent native review.
 - [x] 2.2 Provide the isolated exact staged-tree review option and retain the other hooks.
-- [ ] 2.3 Verify the independent review and run an ordinary signed commit.
+- [x] 2.3 Verify the independent review and run an ordinary signed commit.

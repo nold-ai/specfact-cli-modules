@@ -153,13 +153,33 @@ From the Modules repository, dispatch the registered workflow on protected `dev`
 gh workflow run sign-modules.yml --ref dev -F key_preflight=true
 ```
 
-In the workflow run, confirm the commit matches the intended `dev` head and **Verify replacement signing key** passed. That job verifies a disposable challenge against the pinned replacement public key.
+In the workflow run, confirm the commit matches the intended `dev` head and **Verify replacement signing key** passed. That job verifies a disposable challenge against the pinned replacement public key. It performs key verification only.
 
 ### Pre-commit
 
 The first pre-commit hook runs **`scripts/pre-commit-verify-modules-signature.sh`**, which mirrors CI: **`--require-signature` on branch `main`**, or when **`GITHUB_BASE_REF=main`** in Actions pull-request contexts; otherwise it verifies payload checksums and version bumps without requiring a signature. On non-main branches, an existing signature with no locally available public key is not treated as checksum drift. If repair is needed, the hook runs `sign-modules.py --staged-only --base-ref HEAD --bump-version patch --allow-unsigned --payload-from-filesystem` (patch-bumping versions that still match `HEAD`) and re-stages only manifests for module payloads staged in the pending commit; it never rewrites unrelated manifests. It does **not** rewrite **`registry/`** (publish workflows own signed artifacts and index updates). **`yaml-lint`** allows a semver **ahead** manifest vs **`registry/index.json`** until **`publish-modules`** reconciles.
 
-When the legacy reviewer has no admitted local capsule, provision an independent Linux review image from trusted Dev and set `SPECFACT_CODE_REVIEW_NATIVE_IMAGE` to its local `sha256:` image ID before committing. Use the controller and tool versions from `.github/workflows/native-pr-review.yml`. The image needs the controller and project environment at `/opt/customer`, the pinned Semgrep executable under `/opt/review-tools/bin`, the Hatch project Python at `/opt/review-python/cpython-3.11.15-linux-x86_64-gnu`, and the verified reviewer installation under `/opt/review-modules`.
+#### Provision an independent local review image
+
+When the legacy reviewer has no admitted local capsule, prepare the independent Linux reviewer from a trusted Dev commit. Run the following in a Bash shell from this repository after fetching `origin/dev`.
+
+```bash
+dev=$(git rev-parse refs/remotes/origin/dev)
+build_context=$(mktemp -d)
+trap 'rm -rf -- "$build_context"' EXIT
+git show "$dev:scripts/native-pre-commit-review.Dockerfile" > "$build_context/Dockerfile"
+git show "$dev:pyproject.toml" > "$build_context/pyproject.toml"
+git show "$dev:.github/workflows/native-pr-review.yml" > "$build_context/native-pr-review.yml"
+git show "$dev:packages/specfact-code-review/src/specfact_code_review/resources/contracts/pr-range-v1-toolchain-lock.json" > "$build_context/analyzer-lock.json"
+git show "$dev:.github/patches/crosshair-0.0.109-native-review.patch" > "$build_context/crosshair.patch"
+docker build --platform linux/amd64 --build-arg "DEV_REV=$dev" \
+  --tag specfact-native-commit-review:dev "$build_context"
+export SPECFACT_CODE_REVIEW_NATIVE_IMAGE=$(
+  docker image inspect specfact-native-commit-review:dev --format '{{.Id}}'
+)
+```
+
+The recipe pins the Docker Official Python base image and records the protected Dev commit as the image revision. It uses the hosted analyzer pins and verifies the CrossHair patch inputs and outputs. The published CLI installs the signed Code Review 0.51.2 reviewer from the official marketplace. Record the image ID with commit evidence.
 
 The hook sends only a disposable copy of the exact staged subject to the runner. It writes the independent result to `.specfact/reports/native-pre-commit-review.json`. Git signs the commit after the ordinary hooks pass.
 

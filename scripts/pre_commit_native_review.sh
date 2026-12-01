@@ -50,11 +50,11 @@ docker run --rm --pull never --platform linux/amd64 --read-only --cap-drop ALL \
   --workdir /tmp --entrypoint /bin/bash "$image" --noprofile --norc -c '
     set -euo pipefail
     export HOME=/tmp/review-home USER=review PYTHONDONTWRITEBYTECODE=1
-    export PATH=/opt/review-tools/bin:/opt/customer/bin:/usr/local/bin:/usr/bin:/bin
     export SEMGREP_SEND_METRICS=off SEMGREP_ENABLE_VERSION_CHECK=0
     export SPECFACT_ALLOW_UNSIGNED=0 SPECFACT_MODULES_BRANCH=main
     export NATIVE_REVIEW_HEAD=$1 NATIVE_REVIEW_BASE=$2
     export SPECFACT_HATCH_PROJECT_PYTHON=/opt/review-python/cpython-3.11.15-linux-x86_64-gnu/bin/python3.11
+    export PATH="/opt/review-tools/bin:/opt/customer/bin:${SPECFACT_HATCH_PROJECT_PYTHON%/*}:/usr/local/bin:/usr/bin:/bin"
     export SPECFACT_HATCH_EXECUTABLE=/opt/customer/bin/hatch
     export SPECFACT_HATCH_PROOF_WORKSPACE=/tmp/hatch-proof
     mkdir -p "$HOME/.specfact"
