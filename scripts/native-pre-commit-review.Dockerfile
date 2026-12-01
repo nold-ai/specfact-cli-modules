@@ -5,7 +5,7 @@ LABEL org.opencontainers.image.source="https://github.com/nold-ai/specfact-cli-m
       org.opencontainers.image.revision="$DEV_REV"
 ENV UV_PYTHON_INSTALL_DIR=/opt/review-python
 WORKDIR /opt/review-build
-COPY pyproject.toml native-pr-review.yml analyzer-lock.json crosshair.patch ./
+COPY pyproject.toml native-pr-review.yml analyzer-lock.json crosshair.patch hatch-bootstrap.toml ./
 
 RUN python -m venv /opt/customer && /opt/customer/bin/pip install --no-cache-dir packaging==26.2
 RUN /opt/customer/bin/python - <<'PY'
@@ -34,6 +34,8 @@ pins.extend(item for item in dependencies if Requirement(item).name not in {"ruf
     item["normalized_name"] + "==" + item["version"] for item in wheelhouse["wheels"]
 ) + "\n")
 (root / "semgrep-requirement.txt").write_text("semgrep" + direct["semgrep"] + "\n")
+fixture = tomllib.loads((root / "hatch-bootstrap.toml").read_text())
+(root / "hatch-fixture-requirements.txt").write_text("\n".join(fixture["envs"]["review"]["dependencies"]) + "\n")
 workflow = (root / "native-pr-review.yml").read_text()
 hashes = re.findall(r"([a-f0-9]{64}  crosshair/(?:core|dynamic_typing|main)\.py)", workflow)
 if len(hashes) != 6:
@@ -49,6 +51,11 @@ RUN /opt/customer/bin/pip install --no-cache-dir -r controller-requirements.txt 
     mkdir -p /opt/review-tools/bin && \
     ln -s /opt/review-semgrep/bin/semgrep /opt/review-tools/bin/semgrep && \
     ln -s /opt/review-semgrep/bin/pysemgrep /opt/review-tools/bin/pysemgrep
+
+RUN /opt/customer/bin/uv venv --seed --python 3.11.15 /tmp/review-wheel-builder && \
+    /tmp/review-wheel-builder/bin/python -m pip download --only-binary=:all: \
+      --dest /opt/review-wheels -r hatch-fixture-requirements.txt && \
+    rm -rf /tmp/review-wheel-builder
 
 RUN cd /opt/customer/lib/python3.12/site-packages && \
     sha256sum -c /opt/review-build/crosshair-before.txt && \

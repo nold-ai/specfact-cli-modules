@@ -2,9 +2,14 @@
 # Run the pinned independent reviewer in a local Linux image during pre-commit.
 set -euo pipefail
 
-image=${1:-}
+requested_image=${1:-${SPECFACT_CODE_REVIEW_NATIVE_IMAGE:-}}
+image=$(git config --local --get specfact.nativeReviewImage || true)
 if [[ ! "$image" =~ ^sha256:[0-9a-f]{64}$ ]]; then
-  echo "Native pre-commit review requires a provisioned local image ID (sha256:...)." >&2
+  echo "Native pre-commit review requires a provisioned local image ID (sha256:...); register the review image in local Git configuration." >&2
+  exit 1
+fi
+if [[ -n "$requested_image" && "$requested_image" != "$image" ]]; then
+  echo "Native pre-commit image override differs from local Git registration." >&2
   exit 1
 fi
 
@@ -41,7 +46,7 @@ mkdir "$scratch/output"
 # The runner gets this disposable directory only. Host HOME, agent sockets, and
 # the source worktree are outside the container.
 result=0
-docker run --rm --pull never --platform linux/amd64 --read-only --cap-drop ALL \
+docker run --rm --pull never --platform linux/amd64 --read-only --cap-drop ALL --network none \
   --security-opt no-new-privileges --tmpfs /tmp:rw,exec,nosuid,nodev \
   --user "$(id -u):$(id -g)" \
   --mount "type=bind,source=$scratch/subject,target=/review/subject" \
@@ -50,6 +55,7 @@ docker run --rm --pull never --platform linux/amd64 --read-only --cap-drop ALL \
   --workdir /tmp --entrypoint /bin/bash "$image" --noprofile --norc -c '
     set -euo pipefail
     export HOME=/tmp/review-home USER=review PYTHONDONTWRITEBYTECODE=1
+    export PIP_NO_INDEX=1 PIP_FIND_LINKS=/opt/review-wheels PIP_DISABLE_PIP_VERSION_CHECK=1
     export SEMGREP_SEND_METRICS=off SEMGREP_ENABLE_VERSION_CHECK=0
     export SPECFACT_ALLOW_UNSIGNED=0 SPECFACT_MODULES_BRANCH=main
     export NATIVE_REVIEW_HEAD=$1 NATIVE_REVIEW_BASE=$2
@@ -79,31 +85,5 @@ PY
       --project-python /opt/customer/bin/python --output /review/output
   ' review "$snapshot" "$base" || result=$?
 
-if [[ "$result" -ne 0 && -f "$scratch/output/pytest.log" ]]; then
-  tail -80 "$scratch/output/pytest.log" >&2
-fi
-if [[ -f "$scratch/output/receipt.json" ]]; then
-  mkdir -p .specfact/reports
-  cp "$scratch/output/receipt.json" .specfact/reports/native-pre-commit-review.json
-else
-  echo "Independent native review did not produce a receipt." >&2
-  exit 1
-fi
 test "$(git write-tree)" = "$staged_tree"
-if [[ "$result" -ne 0 ]]; then
-  exit "$result"
-fi
-python3 - "$snapshot" "$base" <<'PY'
-import json
-from pathlib import Path
-import sys
-
-root = Path(".specfact")
-receipt = json.loads((root / "reports/native-pre-commit-review.json").read_text())
-if (receipt.get("status"), receipt.get("head"), receipt.get("merge_base")) != ("PASS", *sys.argv[1:]):
-    raise SystemExit("Independent native review receipt does not match the reviewed staged subject.")
-report = receipt.get("policy_report")
-if not isinstance(report, dict):
-    raise SystemExit("Independent native review did not retain the policy report.")
-(root / "code-review.json").write_text(json.dumps(report, indent=2) + "\n")
-PY
+python3 -I scripts/pre_commit_native_receipt.py "$scratch/output" "$snapshot" "$base" "$result"

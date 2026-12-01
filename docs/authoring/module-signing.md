@@ -172,16 +172,16 @@ git show "$dev:pyproject.toml" > "$build_context/pyproject.toml"
 git show "$dev:.github/workflows/native-pr-review.yml" > "$build_context/native-pr-review.yml"
 git show "$dev:packages/specfact-code-review/src/specfact_code_review/resources/contracts/pr-range-v1-toolchain-lock.json" > "$build_context/analyzer-lock.json"
 git show "$dev:.github/patches/crosshair-0.0.109-native-review.patch" > "$build_context/crosshair.patch"
+git show "$dev:tests/fixtures/portable-runtime/hatch-bootstrap-companion/hatch.toml" > "$build_context/hatch-bootstrap.toml"
 docker build --platform linux/amd64 --build-arg "DEV_REV=$dev" \
   --tag specfact-native-commit-review:dev "$build_context"
-export SPECFACT_CODE_REVIEW_NATIVE_IMAGE=$(
-  docker image inspect specfact-native-commit-review:dev --format '{{.Id}}'
-)
+image=$(docker image inspect specfact-native-commit-review:dev --format '{{.Id}}')
+git config --local specfact.nativeReviewImage "$image"
 ```
 
-The recipe pins the Docker Official Python base image and records the protected Dev commit as the image revision. It uses the hosted analyzer pins and verifies the CrossHair patch inputs and outputs. The published CLI installs the signed Code Review 0.51.2 reviewer from the official marketplace. Record the image ID with commit evidence.
+The recipe pins the Docker Official Python base image and records the protected Dev commit as the image revision. It uses the hosted analyzer pins and verifies the CrossHair patch inputs and outputs. The published CLI installs the signed Code Review 0.51.2 reviewer from the official marketplace. The build also fetches the protected Hatch fixture wheels for offline review. Record the image ID with commit evidence.
 
-The hook sends only a disposable copy of the exact staged subject to the runner. It writes the independent result to `.specfact/reports/native-pre-commit-review.json`. Git signs the commit after the ordinary hooks pass.
+The image registration lives in local Git configuration outside the staged tree. An environment override must match that registration. The network-disabled runner receives a disposable copy of the exact staged subject. It writes the independent result to `.specfact/reports/native-pre-commit-review.json`. Git signs the commit after the ordinary hooks pass.
 
 ## Rotation Procedure
 

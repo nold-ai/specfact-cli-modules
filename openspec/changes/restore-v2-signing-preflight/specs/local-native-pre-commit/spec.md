@@ -2,7 +2,7 @@
 
 ### Requirement: Independent staged review in the ordinary local hook
 
-A maintainer SHALL be able to select a locally provisioned review image by immutable image ID. The ordinary review hook SHALL run the protected Dev native review controller with the same signed reviewer and required analyzer inventory as the hosted native gate. The subject SHALL consist of the exact staged tree and its protected Dev merge base. The runner SHALL receive neither host credentials nor a binding of the host checkout.
+The hook SHALL run the protected Dev controller and signed hosted reviewer on the exact staged tree. It SHALL admit an image only when its immutable ID matches the maintainer's host Git registration. The offline runner SHALL receive neither host credentials nor a binding of the host checkout.
 
 #### Scenario: An independent controller reviews the staged tree
 
@@ -14,3 +14,8 @@ A maintainer SHALL be able to select a locally provisioned review image by immut
 
 - **WHEN** reviewer identity, subject identity, or a required analyzer cannot be verified
 - **THEN** the hook fails and the signed commit remains blocked.
+
+#### Scenario: An image or retained output falls outside the host trust boundary
+
+- **WHEN** an image is unregistered, an image override differs from the host registration, or an output path is indirection or an unsupported file
+- **THEN** the hook rejects the image or output before handing it to the runner or reading it on the host.

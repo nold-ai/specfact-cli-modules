@@ -3,6 +3,8 @@ from __future__ import annotations
 import subprocess
 from pathlib import Path
 
+import pytest
+
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 
@@ -16,12 +18,63 @@ def test_local_hook_selects_explicit_independent_native_review() -> None:
     assert "scripts/pre_commit_code_review.py" in gate
 
 
-def test_local_native_review_rejects_a_mutable_image_tag() -> None:
+def test_local_native_review_rejects_a_mutable_image_tag(tmp_path: Path) -> None:
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
     result = subprocess.run(
         ["bash", str(REPO_ROOT / "scripts/pre_commit_native_review.sh"), "reviewer:latest"],
+        cwd=tmp_path,
         capture_output=True,
         text=True,
         check=False,
     )
     assert result.returncode == 1
     assert "requires a provisioned local image ID" in result.stderr
+
+
+@pytest.mark.parametrize(
+    ("registered", "message"),
+    [("", "register the review image"), ("sha256:" + "2" * 64, "differs from local Git registration")],
+)
+def test_native_review_requires_host_image_registration(tmp_path: Path, registered: str, message: str) -> None:
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+    if registered:
+        subprocess.run(["git", "config", "--local", "specfact.nativeReviewImage", registered], cwd=tmp_path, check=True)
+    result = subprocess.run(
+        ["bash", str(REPO_ROOT / "scripts/pre_commit_native_review.sh"), "sha256:" + "1" * 64],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 1
+    assert message in result.stderr
+
+
+@pytest.mark.parametrize("filename", ["pytest.log", "receipt.json", "retained"])
+def test_container_output_symlink_never_reaches_host_file(tmp_path: Path, filename: str) -> None:
+    output = tmp_path / "output"
+    output.mkdir()
+    sentinel = tmp_path / "sentinel.txt"
+    sentinel_text = "innocuous-host-sentinel"
+    sentinel.write_text(sentinel_text)
+    receipt = output / "receipt.json"
+    if filename != "receipt.json":
+        receipt.write_text('{"head":"head","merge_base":"base","status":"PASS","policy_report":{}}')
+    if filename == "retained":
+        reports = tmp_path / ".specfact/reports"
+        reports.mkdir(parents=True)
+        (reports / "native-pre-commit-review.json").symlink_to(sentinel)
+    else:
+        (output / filename).symlink_to(sentinel)
+    result = subprocess.run(
+        ["python3", str(REPO_ROOT / "scripts/pre_commit_native_receipt.py"), str(output), "head", "base", "1"],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 1
+    expected = "Invalid retained review destination" if filename == "retained" else f"Invalid review output: {filename}"
+    assert expected in result.stderr
+    assert sentinel_text not in result.stdout + result.stderr
+    assert sentinel.read_text() == sentinel_text

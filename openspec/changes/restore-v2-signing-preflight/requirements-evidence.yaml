@@ -48,3 +48,19 @@ requirements:
           node_id: tests/unit/workflows/test_native_pre_commit_hook.py::test_local_native_review_rejects_a_mutable_image_tag
         intent: Require immutable review tooling before materializing the staged subject.
         observable: The hook rejects a mutable image tag before starting the runner.
+      - case_id: SIGNING-NATIVE-PRE-COMMIT-HOST-REGISTRATION
+        scenario_id: independent-staged-review-in-the-ordinary-local-hook
+        method: test
+        selector:
+          runner: pytest
+          node_id: tests/unit/workflows/test_native_pre_commit_hook.py::test_native_review_requires_host_image_registration
+        intent: Give local Git configuration authority over the native image choice.
+        observable: Missing and mismatched image registrations fail before the candidate container starts.
+      - case_id: SIGNING-NATIVE-PRE-COMMIT-CONTAINER-OUTPUT
+        scenario_id: independent-staged-review-in-the-ordinary-local-hook
+        method: test
+        selector:
+          runner: pytest
+          node_id: tests/unit/workflows/test_native_pre_commit_hook.py::test_container_output_symlink_never_reaches_host_file
+        intent: Bar links from the container output and retained report paths.
+        observable: Symlinked evidence is rejected and the linked sentinel stays untouched.
