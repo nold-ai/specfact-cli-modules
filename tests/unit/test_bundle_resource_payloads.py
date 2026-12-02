@@ -261,6 +261,20 @@ def test_backlog_artifact_contains_prompt_payload(tmp_path: Path) -> None:
     assert names == expected
 
 
+def test_codebase_artifact_describes_available_scan_tools(tmp_path: Path) -> None:
+    packager = load_module_from_path("sync_registry_from_package", REPO_ROOT / "scripts/sync_registry_from_package.py")
+    artifact = tmp_path / "specfact-codebase.tar.gz"
+    packager._write_bundle_tarball(REPO_ROOT / "packages/specfact-codebase", artifact)
+
+    with tarfile.open(artifact, "r:gz") as archive:
+        companion = archive.extractfile(f"specfact-codebase/resources/prompts/{_COMPANION}")
+        assert companion is not None
+        guidance = companion.read().decode("utf-8")
+
+    assert "semgrep" not in guidance.casefold()
+    assert "Python AST analysis" in guidance
+
+
 def test_code_review_artifact_contains_policy_pack_payload(tmp_path: Path) -> None:
     artifact = _build_bundle_artifact("specfact-code-review", tmp_path)
     with tarfile.open(artifact, "r:gz") as archive:

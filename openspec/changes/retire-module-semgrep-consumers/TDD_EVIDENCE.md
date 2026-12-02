@@ -235,3 +235,19 @@ The Python 3.13 full suite then rejected only the new bridge help assertion
 because Rich inserted ANSI sequences inside option names. The test now
 requests colored output and strips formatting before verifying the visible
 options. Both import command contract tests passed with color forced.
+
+## Codebase packaged prompt guidance
+
+On 2 December 2026 the `CODEBASE-PROMPT-RESOURCE-MIGRATION` selector built the
+Codebase archive with the registry packager and read the prompt companion from
+its existing archive path. On base `8cadabc7`, the tests-only tree
+`2a36083618d36c442323d02c1a9838c36f474a24` failed the assertion that the
+companion omits Semgrep. The independent Linux pre-commit review reproduced
+the same failure, with 69 other tests passing, and rejected the RED commit.
+
+After removing the two retired capability claims, all 20 tests in
+`tests/unit/test_bundle_resource_payloads.py` passed. The Codebase-only patch
+version is `0.42.5`. The local archive checksum is
+`46b1b27412a9fb0facaff3c69ac0691a953b4e3c93c6331bff46ea4f75c3e715`.
+The archive proof covers the packaged companion. IDE export remains a Core
+follow-up. The archive has a dev payload checksum and awaits protected signing.

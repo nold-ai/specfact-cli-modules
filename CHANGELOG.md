@@ -16,6 +16,8 @@ and this project follows SemVer for bundle versions.
 
 ### Fixed
 
+- Codebase 0.42.5 corrects the bundled prompt guidance for Python AST analysis and available tools.
+
 - Project 0.41.33 keeps valid Python sources eligible when a repository or
   source path contains part of an excluded directory name.
 
