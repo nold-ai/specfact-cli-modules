@@ -38,7 +38,9 @@ jobs:
           mkdir -m 0700 "$trusted" "$trusted/home" "$trusted/output"
           python -I -m venv "$trusted/venv"
           printf '%s\n' 'typer==0.27.0' > "$trusted/controller-constraints.txt"
-          "$trusted/venv/bin/python" -I -m pip install specfact-cli==0.55.4 -c "$trusted/controller-constraints.txt"
+          core_wheel_url="https://files.pythonhosted.org/packages/d3/33/fc19d9a7798abf66c4372fc10ccbb7da1ede1934a76cd98819169bb5594d/specfact_cli-0.56.2-py3-none-any.whl"
+          core_wheel_sha256="5d03a3ac8546c04186f41501258995057aef1fa138c630ec8717e8418bcf47e7"
+          "$trusted/venv/bin/python" -I -m pip install "${core_wheel_url}#sha256=${core_wheel_sha256}" -c "$trusted/controller-constraints.txt"
           base="$(git merge-base "$EVENT_HEAD" "$EVENT_BASE")"
           git show "$base:pyproject.toml" > "$trusted/base-pyproject.toml"
           git show "$base:packages/specfact-code-review/src/specfact_code_review/resources/contracts/pr-range-v1-toolchain-lock.json" > "$trusted/analyzer-lock.json"
@@ -46,6 +48,7 @@ jobs:
           import json, sys, tomllib
           from pathlib import Path
           from packaging.requirements import Requirement
+          from packaging.utils import canonicalize_name
           root = Path(sys.argv[1])
           config = tomllib.loads((root / "base-pyproject.toml").read_text())
           dependencies = config["tool"]["hatch"]["envs"]["default"]["dependencies"]
@@ -53,7 +56,10 @@ jobs:
           environment = next(item for item in lock["environments"] if item["python_abi"] == "cp312" and item["os"] == "linux")
           pins = environment["wheelhouse"]["direct_requirements"]
           ruff = next(item for item in pins if item["normalized_name"] == "ruff")
-          controller_dependencies = [item for item in dependencies if Requirement(item).name not in {"ruff", "semgrep"}]
+          controller_dependencies = [
+              item for item in dependencies
+              if canonicalize_name(Requirement(item).name) not in {"ruff", "semgrep", "specfact-cli"}
+          ]
           controller_dependencies.append("ruff" + ruff["specifier"])
           (root / "requirements.txt").write_text("\n".join(controller_dependencies) + "\n")
           (root / "constraints.txt").write_text("\n".join(item["normalized_name"] + item["specifier"] for item in pins) + "\n")
@@ -68,8 +74,50 @@ jobs:
           cd "$trusted"
           env -i HOME="$trusted/home" PATH="$trusted/venv/bin:/usr/bin:/bin" SPECFACT_MODULES_BRANCH=main \
             "$trusted/venv/bin/python" -I -m specfact_cli.cli \
-            module install nold-ai/specfact-code-review --scope user --version 0.51.2 --source marketplace
-          cp "$GITHUB_WORKSPACE/scripts/native_pr_review.py" "$trusted/native_pr_review.py"
+            module install nold-ai/specfact-code-review --scope user --version 0.51.5 --source marketplace
+          env -i HOME="$trusted/home" PATH="$trusted/venv/bin:/usr/bin:/bin" \
+            "$trusted/venv/bin/python" -I - <<'PYTHON'
+          from hashlib import sha256
+
+          import yaml
+          from cryptography.hazmat.primitives import serialization
+          from specfact_cli.models.module_package import ModulePackageMetadata
+          from specfact_cli.registry.crypto_validator import verify_checksum, verify_signature
+          from specfact_cli.registry.module_installer import (
+              USER_MODULES_ROOT,
+              _bundled_public_key_path,
+              _module_artifact_payload_signed,
+              verify_module_artifact,
+          )
+          from specfact_cli.registry.official_module_cutoff import frozen_archive
+
+          release = {
+              "archive": "cffd6c0de604b0e2f4d9695fef38b403cb96eaf0612fd1726fa57e9c529fd09c",
+              "tree": "74071d3c82c92277fecfe6dd6e871fc13e987ee1e8f8f6963e4710a76da8ec38",
+              "candidate_ref": "35a6bbc1b20998373060f2ee34b885da57f117e7",
+          }
+          if frozen_archive("nold-ai/specfact-code-review", "0.51.5") != ("0.51.5", release):
+              raise SystemExit("Independent reviewer release differs from the approved cutoff")
+          reviewer = USER_MODULES_ROOT / "specfact-code-review"
+          manifest = yaml.safe_load((reviewer / "module-package.yaml").read_bytes())
+          metadata = ModulePackageMetadata.model_validate(manifest)
+          if metadata.version != "0.51.5" or not verify_module_artifact(reviewer, metadata):
+              raise SystemExit("Independent reviewer differs from the approved installed tree")
+
+          # Official tree admission and verification under the current V2 key are separate checks.
+          public_key = _bundled_public_key_path().read_bytes()
+          key_der = serialization.load_pem_public_key(public_key).public_bytes(
+              serialization.Encoding.DER, serialization.PublicFormat.SubjectPublicKeyInfo,
+          )
+          if sha256(key_der).hexdigest() != "68ebe68cd4394c5319b85fe5b021460f3bae411dbfad795782657d0fe005d053":
+              raise SystemExit("Independent reviewer key differs from the approved V2 key")
+          integrity = manifest["integrity"]
+          payload = _module_artifact_payload_signed(reviewer)
+          if not verify_checksum(payload, integrity["checksum"]) or not verify_signature(
+              payload, integrity["signature"], public_key.decode(),
+          ):
+              raise SystemExit("Independent reviewer is missing a valid V2 payload signature")
+          PYTHON
       - name: Apply verified CrossHair compatibility patch
         shell: bash
         run: |
@@ -98,7 +146,7 @@ jobs:
             "$trusted/venv/bin/python" -I - <<'PYTHON'
           from importlib import import_module
           from importlib.metadata import version
-          assert version("specfact-cli") == "0.55.4"
+          assert version("specfact-cli") == "0.56.2"
           assert version("typer") == "0.27.0"
           for name, entry in (
               ("module_discovery", "discover_all_modules_for_project_with_shadowed"),
@@ -163,6 +211,111 @@ jobs:
           ln -s "$GITHUB_WORKSPACE/.venv" "$trusted/subject/.venv"
           echo "NATIVE_REVIEW_HEAD=$EVENT_HEAD" >> "$GITHUB_ENV"
           echo "NATIVE_REVIEW_BASE=$base" >> "$GITHUB_ENV"
+      - name: Select approved independent controller
+        env:
+          CONTROLLER_BOOTSTRAP: ${{ vars.SPECFACT_NATIVE_REVIEW_BOOTSTRAP_CONTROLLER }}
+          GIT_NO_REPLACE_OBJECTS: "1"
+          CHECKED_EVENT_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+          CHECKED_EVENT_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          CHECKED_PR_HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          CHECKED_PR_BASE_REPO: ${{ github.event.pull_request.base.repo.full_name }}
+          CHECKED_PR_HEAD_REF: ${{ github.event.pull_request.head.ref }}
+          CHECKED_PR_BASE_REF: ${{ github.event.pull_request.base.ref }}
+        run: |
+          set -euo pipefail
+          python -I - <<'PYTHON'
+          import base64
+          import hashlib
+          import json
+          import os
+          import re
+          import subprocess
+          from pathlib import Path
+
+          repository = "nold-ai/specfact-cli-modules"
+          old_base = "8cadabc7218afdc896dd068d04eabc06f327649e"
+          controller_digest = "d0f720b317e5a6a0d0585a29ba0823ab97e58db9600c3ce4c40bc3e490e6a4cf"
+          workflow_path = ".github/workflows/native-pr-review.yml"
+
+          def require(condition, message):
+              if not condition:
+                  raise SystemExit(message)
+
+          def oid(value):
+              require(isinstance(value, str) and re.fullmatch(r"[a-f0-9]{40}", value) and value != "0" * 40,
+                      "Invalid native review event Git identity")
+              return value
+
+          def git(*args):
+              return subprocess.check_output(["git", *args])
+
+          def object_id(*args):
+              return oid(git(*args).decode().strip())
+
+          payload = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_bytes())
+          kind = os.environ["GITHUB_EVENT_NAME"]
+          require(os.environ["GITHUB_REPOSITORY"] == repository, "Unapproved native review repository")
+          approved_branches = {"main", "dev"}
+          if kind == "pull_request":
+              pull = payload["pull_request"]
+              source, target = pull["head"], pull["base"]
+              require((source["repo"]["full_name"], target["repo"]["full_name"], source["ref"], target["ref"])
+                      == tuple(os.environ[name] for name in ("CHECKED_PR_HEAD_REPO", "CHECKED_PR_BASE_REPO",
+                                                            "CHECKED_PR_HEAD_REF", "CHECKED_PR_BASE_REF")),
+                      "Native review event file differs from GitHub pull request context")
+              require(source["repo"]["full_name"] == target["repo"]["full_name"] == repository
+                      and target["ref"] in approved_branches, "Unapproved native review pull request refs")
+              head, event_base = oid(source["sha"]), oid(target["sha"])
+              controller_revision = event_base
+          elif kind == "push":
+              require(os.environ.get("GITHUB_REF_PROTECTED") == "true"
+                      and os.environ.get("GITHUB_REF") in {f"refs/heads/{name}" for name in approved_branches},
+                      "Native review push does not identify a protected branch")
+              head, event_base = oid(payload["after"]), oid(payload["before"])
+              require(head == oid(os.environ["GITHUB_SHA"]), "Native review push identity drift")
+              controller_revision = head
+          else:
+              raise SystemExit("Unsupported native review event")
+
+          require((head, event_base) == (oid(os.environ["CHECKED_EVENT_HEAD"]), oid(os.environ["CHECKED_EVENT_BASE"])),
+                  "Native review event file differs from GitHub event context")
+          require(object_id("rev-parse", "HEAD") == head, "Native review checkout differs from the event head")
+          tree = object_id("rev-parse", f"{head}^{{tree}}")
+          merge_base = object_id("merge-base", head, event_base)
+          require((head, merge_base) == (os.environ["NATIVE_REVIEW_HEAD"], os.environ["NATIVE_REVIEW_BASE"]),
+                  "Native review selection differs from the captured subject")
+          workflow_sha = oid(os.environ["GITHUB_WORKFLOW_SHA"])
+          origin = "protected-event"
+          workflow_blob = None
+          if kind == "pull_request" and event_base == old_base:
+              require(target["ref"] == "dev" and source["ref"] == "bugfix/native-review-bootstrap-pin",
+                      "Independent controller bootstrap is restricted to the repair comparison")
+              grant = json.loads(os.environ["CONTROLLER_BOOTSTRAP"] or "{}")
+              require(isinstance(grant, dict) and set(grant) == {"base", "head", "tree", "workflow_blob", "controller"}
+                      and (grant["base"], grant["head"], grant["tree"]) == (event_base, head, tree),
+                      "Missing or mismatched independent controller bootstrap approval")
+              if subprocess.run(["git", "cat-file", "-e", f"{workflow_sha}^{{commit}}"], check=False).returncode:
+                  git("fetch", "--no-tags", "--no-write-fetch-head", f"https://github.com/{repository}.git", workflow_sha)
+              workflow_blob = object_id("rev-parse", f"{workflow_sha}:{workflow_path}")
+              require(oid(grant["workflow_blob"]) == workflow_blob
+                      == object_id("rev-parse", f"{head}:{workflow_path}"),
+                      "Independent controller bootstrap approval does not match the running workflow")
+              controller = base64.b64decode(grant["controller"], validate=True)
+              controller_revision = None
+              origin = "independent-bootstrap"
+          else:
+              controller = git("show", f"{controller_revision}:scripts/native_pr_review.py")
+
+          require(hashlib.sha256(controller).hexdigest() == controller_digest,
+                  "Independent native review controller differs from the approved digest")
+          trusted = Path(os.environ["RUNNER_TEMP"]) / "native-independent-review"
+          (trusted / "native_pr_review.py").write_bytes(controller)
+          (trusted / "output/controller-source.json").write_text(json.dumps({
+              "origin": origin, "source_revision": controller_revision, "controller_sha256": controller_digest,
+              "head": head, "tree": tree, "event_base": event_base, "merge_base": merge_base,
+              "workflow_sha": workflow_sha, "workflow_blob": workflow_blob,
+          }, indent=2) + "\n")
+          PYTHON
       - name: Run complete independent native review
         env:
           NATIVE_REVIEW_PROJECT_CORE: ${{ steps.candidate-core.outputs.commit != '' && format('{0}/specfact-cli', github.workspace) || '' }}
@@ -170,6 +323,9 @@ jobs:
         run: |
           set -euo pipefail
           trusted="$RUNNER_TEMP/native-independent-review"
+          sha256sum --check --strict - <<CONTROLLER
+          d0f720b317e5a6a0d0585a29ba0823ab97e58db9600c3ce4c40bc3e490e6a4cf  $trusted/native_pr_review.py
+          CONTROLLER
           project_paths="$(find "$trusted/subject/packages" -mindepth 2 -maxdepth 2 -type d -name src -print | sort | paste -sd : -)"
           project_paths="$trusted/subject/src:$project_paths:$trusted/subject"
           cd "$trusted"
@@ -183,7 +339,7 @@ jobs:
             SPECFACT_HATCH_PROOF_WORKSPACE="$trusted/hatch-proof" \
             "$trusted/venv/bin/python" -I "$trusted/native_pr_review.py" \
             --subject "$trusted/subject" --project-python "$GITHUB_WORKSPACE/.venv/bin/python" \
-            --output "$trusted/output"
+            --reviewer-version 0.51.5 --output "$trusted/output"
       - name: Upload exact-head native review evidence
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02

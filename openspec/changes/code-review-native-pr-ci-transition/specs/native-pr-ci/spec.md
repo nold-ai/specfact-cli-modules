@@ -64,7 +64,7 @@ The native CI receipt SHALL bind the event head and complete required-member inv
 #### Scenario: Preserve released and paired core verification
 - **WHEN** quality intentionally installs the selected paired core checkout instead of the immutable development release
 - **THEN** the complete quality matrix verifies its editable distribution identity and registry API import origins against that selected checkout
-- **AND** the declared development core remains exactly version 0.55.4, and the independent native job always verifies that released version and both registry APIs before candidate bootstrap
+- **AND** the declared development core remains exactly version 0.55.4, and the independent native job verifies its separately pinned controller release and both registry APIs before candidate bootstrap
 - **AND** an unrelated or unproven installation cannot satisfy either verification mode
 
 ### Requirement: Resolve CI verification inputs without weakening trust
@@ -86,7 +86,7 @@ The orchestrator SHALL preserve cryptographic manifest verification, filesystem 
 
 ### Requirement: Keep the released reviewer controller reproducible
 
-Both controller dependency installation operations SHALL constrain Typer to the already reviewed compatible version 0.27.0. The job SHALL assert the final Typer version together with released core 0.55.4 and preserve signed marketplace reviewer 0.51.2, immutable registry API checks, separate Semgrep constraints, exact-head review completeness, coverage and failure propagation. This compatibility correction SHALL not upgrade the reviewer or change candidate runtime policy.
+The hosted native review SHALL independently authenticate and pin the released controller and signed reviewer. It SHALL preserve isolated analyzer constraints, exact-head completeness, coverage and failure propagation, while candidate dependencies and the local independent image retain their established identities.
 
 #### Scenario: Repository Ruff and signed reviewer Ruff diverge
 - **WHEN** the repository development configuration requires a different Ruff version from the trusted analyzer lock
@@ -94,7 +94,16 @@ Both controller dependency installation operations SHALL constrain Typer to the 
 
 #### Scenario: Released controller installs after dependency drift
 - **WHEN** the independent reviewer is installed in a fresh controller environment
-- **THEN** both controller resolution operations retain Typer 0.27.0 and the released CLI and registry APIs load before the signed marketplace reviewer executes
+- **THEN** both controller resolution operations retain Typer 0.27.0, the base-derived requirements retain the analyzer locks, and the released controller and registry APIs load before the signed reviewer executes
+- **AND** the inherited candidate Core dependency cannot replace the independent controller
+
+#### Scenario: Explicit hosted reviewer admission
+- **WHEN** the hosted release pair is installed and the exact subject is reviewed
+- **THEN** the controller admits released Core 0.56.2 from the wheel with SHA-256 `5d03a3ac8546c04186f41501258995057aef1fa138c630ec8717e8418bcf47e7`
+- **AND** it admits Code Review 0.51.5 at official artifact revision `35a6bbc1b20998373060f2ee34b885da57f117e7` with archive SHA-256 `cffd6c0de604b0e2f4d9695fef38b403cb96eaf0612fd1726fa57e9c529fd09c`, installed tree SHA-256 `74071d3c82c92277fecfe6dd6e871fc13e987ee1e8f8f6963e4710a76da8ec38`, and tracked V2 DER SHA-256 `68ebe68cd4394c5319b85fe5b021460f3bae411dbfad795782657d0fe005d053`
+- **AND** the driver checks the explicit hosted version and independent installation before and after the review and reports its manifest identity
+- **AND** wrong versions, failed artifact admission and candidate reviewer imports fail before acceptance
+- **AND** the ordinary local image keeps its existing reviewer 0.51.2 and default invocation
 
 ### Requirement: Preserve generated CLI evidence across supported argument types
 
@@ -112,3 +121,22 @@ Command-overview validation SHALL render positional argument labels for supporte
 - **WHEN** the contracts analyzer imports the hyphenated command-overview script by its source path
 - **THEN** the generator's runtime contracts load without an annotation-resolution error and the analyzer inspects generation and freshness without passing its own arguments to the generator's CLI
 - **AND** the standalone documentation CI environment installs the same pinned analyzer before running the regression test
+
+### Requirement: Select independent controller bytes from approved event authority
+
+The hosted review SHALL select the digest-pinned controller outside the candidate checkout and keep candidate head, tree, event base, and merge base bound to the review evidence. A first bootstrap review SHALL require independently supplied controller bytes bound to the exact repair comparison. An unavailable or mismatched approval SHALL fail closed.
+
+#### Scenario: An older candidate uses the current protected controller
+
+- **WHEN** a pull request retains its earlier exact head after the repaired workflow is on its protected base
+- **THEN** the review selects the controller from the protected event base and preserves the candidate head and tree
+
+#### Scenario: The repair obtains its first independent review
+
+- **WHEN** an independently authorized bootstrap input matches the repair head, tree, original protected base and running workflow
+- **THEN** the same hosted producer uses the authorized bytes and required reviewer while retaining the exact candidate subject
+
+#### Scenario: Unapproved controller selection fails closed
+
+- **WHEN** event identity, controller provenance, or the exact bootstrap approval is missing or differs
+- **THEN** the workflow fails before the controller starts

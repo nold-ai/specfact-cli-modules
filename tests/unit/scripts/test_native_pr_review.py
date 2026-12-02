@@ -156,10 +156,36 @@ def test_independent_native_job_uses_signed_reviewer_and_exact_subject():
     assert checkout["with"]["ref"] == "${{ github.event.pull_request.head.sha || github.sha }}"
     assert checkout["with"]["persist-credentials"] is False
     install = _step_named(steps, "Install independent signed reviewer")
-    assert "specfact-cli==0.55.4" in install["run"]
-    assert "--version 0.51.2 --source marketplace" in install["run"]
+    assert "specfact_cli-0.56.2-py3-none-any.whl" in install["run"]
+    for digest in (
+        "5d03a3ac8546c04186f41501258995057aef1fa138c630ec8717e8418bcf47e7",
+        "cffd6c0de604b0e2f4d9695fef38b403cb96eaf0612fd1726fa57e9c529fd09c",
+        "74071d3c82c92277fecfe6dd6e871fc13e987ee1e8f8f6963e4710a76da8ec38",
+        "68ebe68cd4394c5319b85fe5b021460f3bae411dbfad795782657d0fe005d053",
+        "35a6bbc1b20998373060f2ee34b885da57f117e7",
+    ):
+        assert digest in install["run"]
+    assert "--version 0.51.5 --source marketplace" in install["run"]
     review = _step_named(steps, "Run complete independent native review")
     _assert_native_review_environment(review)
+    assert "--reviewer-version 0.51.5" in review["run"]
+
+
+def test_hosted_reviewer_identity_preserves_local_default(native_review, tmp_path, monkeypatch):
+    reviewer = tmp_path / "src" / "specfact_code_review"
+    installed = SimpleNamespace(__file__=reviewer / "__init__.py")
+    monkeypatch.setattr(native_review, "sys", SimpleNamespace(modules={"specfact_code_review": installed}))
+    manifest = tmp_path / "module-package.yaml"
+    manifest.write_text("version: 0.51.5\n")
+
+    assert native_review._reviewer_identity(reviewer, expected_version="0.51.5")["version"] == "0.51.5"
+    with pytest.raises(ValueError, match="reviewer version differs"):
+        native_review._reviewer_identity(reviewer)
+
+    manifest.write_text("version: 0.51.2\n")
+    assert native_review._reviewer_identity(reviewer)["version"] == "0.51.2"
+    with pytest.raises(ValueError, match="reviewer version differs"):
+        native_review._reviewer_identity(reviewer, expected_version="0.51.5")
 
 
 def test_all_signed_semgrep_passes_are_required(native_review, tmp_path):
@@ -180,7 +206,7 @@ def test_immutable_core_registry_apis_are_checked_before_candidate_bootstrap():
     assert not verify.get("if") and not verify.get("continue-on-error", False)
     assert steps.index(_step_named(steps, "Install independent signed reviewer")) < steps.index(verify)
     assert steps.index(verify) < steps.index(_step_named(steps, "Bootstrap native repository environment"))
-    assert 'version("specfact-cli") == "0.55.4"' in verify["run"]
+    assert 'version("specfact-cli") == "0.56.2"' in verify["run"]
     assert '"$trusted/venv/bin/python" -I -' in verify["run"]
     assert "discover_all_modules_for_project_with_shadowed" in verify["run"]
     assert "verify_module_artifact" in verify["run"]
@@ -213,6 +239,9 @@ def test_semgrep_dependencies_are_separate_from_signed_controller(tmp_path):
     (tmp_path / "analyzer-lock.json").write_bytes(lock.read_bytes())
     subprocess.run([sys.executable, "-I", "-c", program, str(tmp_path)], check=True)
     requirements = (tmp_path / "requirements.txt").read_text().splitlines()
+    assert not any(item.startswith("specfact-cli") for item in requirements), (
+        "Candidate Core pin must stay outside the independent reviewer controller"
+    )
     assert not any(item.startswith("semgrep") for item in requirements), (
         "Semgrep and core require incompatible Click versions"
     )

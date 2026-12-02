@@ -184,3 +184,29 @@ the same per-path settings. The native coordinator now calls the existing
 signed adapter once per changed Python file, retains every result and keeps
 the same failure handling and bug-hunt invocation. Its regression was red
 before the per-file invocation was wired.
+
+## Proposed hosted reviewer input refresh on 2026-12-02
+
+- Base `8cadabc7218afdc896dd068d04eabc06f327649e`; isolated tests-only tree `ae167a563b219f00235a5d8160fdd918c2137afe`.
+- Focused failing-first run on Ubuntu 24.04 with the base workflow and driver unchanged returned 4 failures and 12 passes. The old bootstrap used the old wheel and API version, kept the candidate Core pin in trusted controller requirements, and did not accept the hosted reviewer identity input. Existing rejection tests and candidate bootstrap smoke checks passed.
+- Prior offline feasibility verified the released source inputs, all ten required members, an unchanged source identity, a zero policy exit, and 70 targeted passes. Record passing results for the reviewed repair and the required hosted result after approval and implementation.
+
+### Approved refresh verification on 2026-12-02
+
+- Reproduced the four mapped failures and twelve retained-case passes before editing the hosted bootstrap or driver. Strict OpenSpec validation passed on the approved delta.
+- The 71 focused native-review, paired-Core trust, and local hook tests passed after implementation. Workflow lint and the scoped Python formatter/linter passed.
+- Fresh Ubuntu 24.04 ran the exact hosted install, compatibility-patch, and registry API steps. Core 0.56.2 admitted Code Review 0.51.5 at the approved official cutoff and the workflow verified the installed tree and V2 payload signature before loading the reviewer.
+
+## Protected controller selection
+
+On 2 December 2026 the operator approved the controller scope and the exact mapping and fixture correction. Strict OpenSpec validation passed before the new tests ran. All ten selection cases failed against the corrected bootstrap tree because there was no independent controller selection step. After implementation, all 61 focused selection and native review tests passed. The tests execute the workflow step in disposable Git repositories and cover historical candidate identity, the repair bootstrap, and rejected event, candidate, workflow and controller inputs.
+
+The original signed reviewer, fixed controller bytes, analyzer configuration, required review members, and candidate receipt remain independently bound. The hosted repair run still requires a separately approved exact bootstrap input.
+
+Independent readback identified a need to cross-check event-file data against GitHub step context and the captured review subject. Both drift tests failed before those checks were added. The follow-up also covers protected push selection and rejection of an unprotected push.
+
+The combined focused run passed 65 tests, including the additional event, subject, and protected-push cases.
+
+The first signed hook completed all ten analyzers and 115 tests but rejected complexity and nesting in the added test harness. The fixture was split into comparison, approval-input, and runner setup helpers. The focused run still passes all 65 cases.
+
+The second hook found one remaining parameter-count error in the runner setup helper. Grouping the scenario's existing inputs resolved the finding without changing the workflow or selector mapping.
