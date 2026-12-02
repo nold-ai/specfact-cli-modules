@@ -1445,6 +1445,7 @@
       "lock",
       "locks",
       "merge",
+      "orphans",
       "regenerate",
       "resolve-conflict",
       "snapshot",
@@ -1660,6 +1661,23 @@
       "--repo",
       "--strategy",
       "--theirs"
+    ],
+    "owner_package": "nold-ai/specfact-project",
+    "owner_repo": "nold-ai/specfact-cli-modules",
+    "short_help": "",
+    "source": "specfact_project.project.commands:app",
+    "subcommands": []
+  },
+  {
+    "arguments": [],
+    "bare_invocation": "executes",
+    "command": "specfact project orphans",
+    "deprecated": false,
+    "hidden": false,
+    "install_prerequisite": "specfact module install nold-ai/specfact-project",
+    "options": [
+      "--bundle",
+      "--repo"
     ],
     "owner_package": "nold-ai/specfact-project",
     "owner_repo": "nold-ai/specfact-cli-modules",

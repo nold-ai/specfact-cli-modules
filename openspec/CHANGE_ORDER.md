@@ -253,7 +253,8 @@ unimplemented R07 artifacts without promoting obsolete deltas.
 | 1 | `policy-02-packs-and-modes` | [#158](https://github.com/nold-ai/specfact-cli-modules/issues/158) | Validation severity, rollout modes, and policy-pack execution | core profile/policy semantics |
 | 2 | `governance-01-evidence-output` | [#169](https://github.com/nold-ai/specfact-cli-modules/issues/169) | Runtime evidence emitters for JSON/CI/AI handoff | core `governance-01` |
 | 3 | `governance-02-exception-management` | [#167](https://github.com/nold-ai/specfact-cli-modules/issues/167) | Runtime exception handling and waiver evidence | governance-01, policy-02 |
-| 4 | `traceability-01-index-and-orphans` | [#170](https://github.com/nold-ai/specfact-cli-modules/issues/170) | Artifact drift and orphan detection runtime | validation input contracts |
+| 4 | `project-requirement-orphan-report` | [#170](https://github.com/nold-ai/specfact-cli-modules/issues/170) | Approved read-only Project report over normalized requirements | Released Core [#242](https://github.com/nold-ai/specfact-cli/issues/242) |
+| Parked | `traceability-01-index-and-orphans` | [#170](https://github.com/nold-ai/specfact-cli-modules/issues/170) | Broader cross-layer traceability, persistence and export | Modules [#164](https://github.com/nold-ai/specfact-cli-modules/issues/164), Core [#240](https://github.com/nold-ai/specfact-cli/issues/240), validation input contracts |
 | 5 | `validation-02-full-chain-engine` | [#171](https://github.com/nold-ai/specfact-cli-modules/issues/171) | Validation evidence graph runtime, not lifecycle orchestration | governance-01, traceability-01 |
 
 ### Track A2 - Deterministic Pre-Implementation Assurance
@@ -353,7 +354,8 @@ dedicated issue-linked worktree and session.
 - `policy-02-packs-and-modes`
 - `governance-01-evidence-output`
 - `governance-02-exception-management`
-- `traceability-01-index-and-orphans`
+- `project-requirement-orphan-report` (approved requirements-only Project report)
+- `traceability-01-index-and-orphans` (parked behind Modules #164 and Core #240)
 - `validation-02-full-chain-engine`
 
 ### Wave 3 - Context Adapters

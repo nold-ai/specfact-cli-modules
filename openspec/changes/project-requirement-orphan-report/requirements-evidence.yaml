@@ -1,0 +1,19 @@
+schema_version: '2'
+requirements:
+  openspec:project-requirement-orphan-report:project-requirement-orphan-report:project-reports-disconnected-normalized-requirements:
+    rationale: Distinguish requirements disconnected within the selected bundle from incoming-linked requirements.
+    stakeholder_refs:
+      - nold-ai/specfact-cli-modules#170
+    touchpoints:
+      - id: project-command
+        kind: cli_command
+        locator: specfact project orphans
+    verification_cases:
+      - case_id: project-orphan-report-disconnected-links
+        scenario_id: project-reports-disconnected-normalized-requirements
+        method: test
+        intent: Give a read-only advisory report from the selected bundle's normalized requirements.
+        observable: List disconnected IDs deterministically, exclude linked requirements, and preserve the repository tree.
+        selector:
+          runner: pytest
+          node_id: tests/unit/specfact_project/test_orphan_report.py::test_project_orphans_reports_only_disconnected_requirements

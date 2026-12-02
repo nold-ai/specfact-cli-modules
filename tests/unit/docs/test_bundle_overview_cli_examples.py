@@ -48,6 +48,7 @@ _OVERVIEW_LINE_TO_TOKENS_AFTER_SPECFACT: dict[str, list[str]] = {
         "health-check",
         "--help",
     ],
+    "specfact project orphans --bundle my-bundle --repo .": ["project", "orphans", "--help"],
     "specfact project version check --bundle my-bundle --repo .": [
         "project",
         "version",
