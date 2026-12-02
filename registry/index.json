@@ -2,9 +2,9 @@
   "modules": [
     {
       "id": "nold-ai/specfact-project",
-      "latest_version": "0.41.27",
-      "download_url": "modules/specfact-project-0.41.27.tar.gz",
-      "checksum_sha256": "b434d4aa8f540516258b4fa8a5e51e6c34e7be7caeb5c265fa26d0f4a9658592",
+      "latest_version": "0.41.34",
+      "download_url": "modules/specfact-project-0.41.34.tar.gz",
+      "checksum_sha256": "4f704bff1647f3322fa5a712132b092d58e84b4548ecc97648e21e1934cf225f",
       "tier": "official",
       "publisher": {
         "name": "nold-ai",
@@ -30,9 +30,9 @@
     },
     {
       "id": "nold-ai/specfact-codebase",
-      "latest_version": "0.41.16",
-      "download_url": "modules/specfact-codebase-0.41.16.tar.gz",
-      "checksum_sha256": "8cb2e0624889a180f4057698c094fc400b46879805a4d8934285fd007bebe44e",
+      "latest_version": "0.42.4",
+      "download_url": "modules/specfact-codebase-0.42.4.tar.gz",
+      "checksum_sha256": "426d09d2452c37e3af7b1e8ea5d58e4879e5a5144175aacdf55e085c2ee438ce",
       "tier": "official",
       "publisher": {
         "name": "nold-ai",
@@ -78,9 +78,9 @@
     },
     {
       "id": "nold-ai/specfact-code-review",
-      "latest_version": "0.51.2",
-      "download_url": "modules/specfact-code-review-0.51.2.tar.gz",
-      "checksum_sha256": "dca4ffc795c54835d437f005c50613b5b42cb401d6937261b4508a92c5fd67b7",
+      "latest_version": "0.51.5",
+      "download_url": "modules/specfact-code-review-0.51.5.tar.gz",
+      "checksum_sha256": "cffd6c0de604b0e2f4d9695fef38b403cb96eaf0612fd1726fa57e9c529fd09c",
       "core_compatibility": ">=0.55.1,<1.0.0",
       "tier": "official",
       "publisher": {
