@@ -208,3 +208,11 @@ requirements:
         node_id: tests/unit/scripts/test_native_pr_review.py::test_native_contracts_preserve_ast_and_solver_results
       intent: Run both contract checks for each changed source with a bounded solver process.
       observable: The signed AST findings and the parsed CrossHair result are both retained for each input.
+    - case_id: CODEBASE-PROMPT-RESOURCE-MIGRATION
+      scenario_id: module-scanner-entry-points-operate-without-semgrep
+      method: test
+      selector:
+        runner: pytest
+        node_id: tests/unit/test_bundle_resource_payloads.py::test_codebase_artifact_describes_available_scan_tools
+      intent: Keep the packaged Codebase prompt guidance aligned with the available scanner tools.
+      observable: The prompt companion at its existing archive path advertises Python AST analysis and contains no Semgrep claims.
