@@ -23,3 +23,13 @@
 - [x] Prove current Typer argument regression before the minimal generator correction.
 - [x] Preserve generated outputs, focused coverage and independent review.
 - [ ] Publish a signed follow-up and execute the complete required workflow on that exact head.
+
+## Hosted reviewer input refresh
+
+- [ ] Obtain explicit scope acceptance for the hosted release identities and mapping.
+- [ ] Record focused failing-first tests on the protected dev base.
+- [ ] Restore the pinned independent bootstrap and verify the positive and negative signed-review paths.
+- [ ] Run the required native-review and downstream quality checks on the actual signed review comparison.
+
+- [x] Bind the controller source independently of the candidate checkout and cover accepted and rejected selections.
+- [ ] Obtain the hosted repair receipt through the separately authorized exact bootstrap input and verify the protected controller after deployment.

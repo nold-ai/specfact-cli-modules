@@ -27,3 +27,9 @@ A prerequisite deletion or static-only scan drops existing obligations. Bare run
 The maintainer authorized fixing both setup failures and rerunning the full workflow without merging. Attempt 2 failed before signature and reviewer acceptance because no public-key secret was configured and newly resolved Typer 0.29.1 removed an API used by released core 0.55.4. Resolve the existing public key from trusted event history and constrain only the independent controller to the already committed Typer 0.27.0. Keep all existing security, signing, quality and independent-review obligations.
 
 The fresh full run cleared both setup failures and then exposed a required command-overview compatibility defect. Current Typer argument objects no longer expose the display-name property used by the generator. Preserve existing generated labels through the supported argument interface, with a failing-first proof and exact-head review. GitHub account key registration and missing Actions signing secrets remain separate authority/configuration decisions; no signing policy change is authorized by this correction.
+
+## Hosted reviewer input refresh proposed on 2026-12-02
+
+PR #541 exposed a failure in the hosted dependency bootstrap before analysis. The old released selector cannot return the required historical Code Review archive after the V2 registry promotion. Refresh only the authenticated hosted controller and reviewer identities with the proposed immutable Core 0.56.2 and Code Review 0.51.5 pair. Keep the candidate environment, local independent image, toolchain locks, required checks and policy outcomes in their existing roles. This draft amendment requires a scope decision before repository implementation.
+
+Bind hosted controller bytes to protected event history so the approved 0.51.5 reviewer can review older signed heads. The repair's own hosted run requires separately authorized bytes bound to its exact comparison.

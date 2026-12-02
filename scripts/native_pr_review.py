@@ -369,17 +369,17 @@ def _review(root: Path, reviewer: Path, project_python: Path, output: Path, rece
     receipt["source_after"], _ = _subject(root, head, base)
 
 
-def _reviewer_identity(reviewer: Path) -> dict[str, str]:
+def _reviewer_identity(reviewer: Path, expected_version: str = "0.51.2") -> dict[str, str]:
     manifest = reviewer.parent.parent / "module-package.yaml"
     data = manifest.read_bytes()
-    if yaml.safe_load(data).get("version") != "0.51.2":
+    if yaml.safe_load(data).get("version") != expected_version:
         raise ValueError("independent reviewer version differs from verified installed version")
     for name, module in tuple(sys.modules.items()):
         if name == "specfact_code_review" or name.startswith("specfact_code_review."):
             source = getattr(module, "__file__", None)
             if source is None or not Path(source).resolve().is_relative_to(reviewer):
                 raise ValueError("reviewer import resolved outside signed installation")
-    return {"version": "0.51.2", "manifest_sha256": hashlib.sha256(data).hexdigest()}
+    return {"version": expected_version, "manifest_sha256": hashlib.sha256(data).hexdigest()}
 
 
 def main() -> int:
@@ -387,6 +387,7 @@ def main() -> int:
     parser.add_argument("--subject", type=Path, required=True)
     parser.add_argument("--project-python", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--reviewer-version", default="0.51.2")
     args = parser.parse_args()
     from specfact_cli.registry import CommandRegistry
 
@@ -402,9 +403,9 @@ def main() -> int:
     os.environ["SPECFACT_CODE_REVIEW_CHANGED_DIFF"] = "cached"
     receipt = {"head": head, "merge_base": base, "members": [], "status": "INCOMPLETE"}
     try:
-        receipt["reviewer"] = _reviewer_identity(reviewer)
+        receipt["reviewer"] = _reviewer_identity(reviewer, args.reviewer_version)
         _review(args.subject.resolve(), reviewer, args.project_python, args.output, receipt)
-        _reviewer_identity(reviewer)
+        _reviewer_identity(reviewer, args.reviewer_version)
         _validate_receipt(receipt, expected_head=head)
         receipt["status"] = "PASS"
     except Exception as exc:

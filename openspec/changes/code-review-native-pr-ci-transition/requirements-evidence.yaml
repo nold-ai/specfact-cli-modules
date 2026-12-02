@@ -955,10 +955,21 @@
           "scenario_id": "keep-the-released-reviewer-controller-reproducible",
           "method": "test",
           "intent": "Keep the compatible dependency constraint on both controller installs.",
-          "observable": "Released core 0.55.4, Typer 0.27.0, signed reviewer 0.51.2 and registry API checks remain mandatory.",
+          "observable": "The independently released Core 0.56.2 and Typer 0.27.0 remain selected through both controller install operations.",
           "selector": {
             "runner": "pytest",
             "node_id": "tests/unit/scripts/test_native_pr_review.py::test_controller_installs_share_compatible_typer_constraint"
+          }
+        },
+        {
+          "case_id": "keep-the-released-reviewer-controller-reproducible-5",
+          "scenario_id": "keep-the-released-reviewer-controller-reproducible",
+          "method": "test",
+          "intent": "Bind the driver to the explicit hosted identity while preserving the local default path.",
+          "observable": "Hosted 0.51.5 and local 0.51.2 pass in their own modes, and a mismatched manifest fails.",
+          "selector": {
+            "runner": "pytest",
+            "node_id": "tests/unit/scripts/test_native_pr_review.py::test_hosted_reviewer_identity_preserves_local_default"
           }
         }
       ]
@@ -1095,6 +1106,175 @@
           "selector": {
             "runner": "pytest",
             "node_id": "tests/unit/docs/test_llms_overview_freshness.py::test_contract_analyzer_keeps_its_arguments_out_of_command_overview"
+          }
+        }
+      ]
+    },
+    "openspec:code-review-native-pr-ci-transition:native-pr-ci:select-independent-controller-bytes-from-approved-event-authority": {
+      "rationale": "Review older signed heads without running controller code from their checkouts.",
+      "stakeholder_refs": [
+        "nold-ai/specfact-cli-modules#542"
+      ],
+      "touchpoints": [
+        {
+          "id": "select-independent-controller-bytes-from-approved-event-authority",
+          "kind": "config_file",
+          "locator": ".github/workflows/native-pr-review.yml"
+        }
+      ],
+      "verification_cases": [
+        {
+          "case_id": "select-independent-controller-bytes-from-approved-event-authority-historical",
+          "scenario_id": "select-independent-controller-bytes-from-approved-event-authority",
+          "method": "test",
+          "intent": "Bind approval, candidate identity and controller provenance independently.",
+          "observable": "Select the protected controller and preserve the historical candidate.",
+          "selector": {
+            "runner": "pytest",
+            "node_id": "tests/unit/scripts/test_native_controller_workflow.py::test_controller_binding_preserves_historical_subject"
+          }
+        },
+        {
+          "case_id": "select-independent-controller-bytes-from-approved-event-authority-bootstrap",
+          "scenario_id": "select-independent-controller-bytes-from-approved-event-authority",
+          "method": "test",
+          "intent": "Bind approval, candidate identity and controller provenance independently.",
+          "observable": "Bind independently supplied bytes to the exact repair comparison.",
+          "selector": {
+            "runner": "pytest",
+            "node_id": "tests/unit/scripts/test_native_controller_workflow.py::test_controller_binding_accepts_exact_independent_bootstrap"
+          }
+        },
+        {
+          "case_id": "select-independent-controller-bytes-from-approved-event-authority-fork",
+          "scenario_id": "select-independent-controller-bytes-from-approved-event-authority",
+          "method": "test",
+          "intent": "Bind approval, candidate identity and controller provenance independently.",
+          "observable": "Reject an unapproved controller input before execution.",
+          "selector": {
+            "runner": "pytest",
+            "node_id": "tests/unit/scripts/test_native_controller_workflow.py::test_controller_binding_rejects_unapproved_source[fork]"
+          }
+        },
+        {
+          "case_id": "select-independent-controller-bytes-from-approved-event-authority-candidate",
+          "scenario_id": "select-independent-controller-bytes-from-approved-event-authority",
+          "method": "test",
+          "intent": "Bind approval, candidate identity and controller provenance independently.",
+          "observable": "Reject an unapproved controller input before execution.",
+          "selector": {
+            "runner": "pytest",
+            "node_id": "tests/unit/scripts/test_native_controller_workflow.py::test_controller_binding_rejects_unapproved_source[candidate]"
+          }
+        },
+        {
+          "case_id": "select-independent-controller-bytes-from-approved-event-authority-stale",
+          "scenario_id": "select-independent-controller-bytes-from-approved-event-authority",
+          "method": "test",
+          "intent": "Bind approval, candidate identity and controller provenance independently.",
+          "observable": "Reject an unapproved controller input before execution.",
+          "selector": {
+            "runner": "pytest",
+            "node_id": "tests/unit/scripts/test_native_controller_workflow.py::test_controller_binding_rejects_unapproved_source[stale]"
+          }
+        },
+        {
+          "case_id": "select-independent-controller-bytes-from-approved-event-authority-missing",
+          "scenario_id": "select-independent-controller-bytes-from-approved-event-authority",
+          "method": "test",
+          "intent": "Bind approval, candidate identity and controller provenance independently.",
+          "observable": "Reject an unapproved controller input before execution.",
+          "selector": {
+            "runner": "pytest",
+            "node_id": "tests/unit/scripts/test_native_controller_workflow.py::test_controller_binding_rejects_unapproved_source[missing]"
+          }
+        },
+        {
+          "case_id": "select-independent-controller-bytes-from-approved-event-authority-comparison",
+          "scenario_id": "select-independent-controller-bytes-from-approved-event-authority",
+          "method": "test",
+          "intent": "Bind approval, candidate identity and controller provenance independently.",
+          "observable": "Reject an unapproved controller input before execution.",
+          "selector": {
+            "runner": "pytest",
+            "node_id": "tests/unit/scripts/test_native_controller_workflow.py::test_controller_binding_rejects_unapproved_source[comparison]"
+          }
+        },
+        {
+          "case_id": "select-independent-controller-bytes-from-approved-event-authority-bytes",
+          "scenario_id": "select-independent-controller-bytes-from-approved-event-authority",
+          "method": "test",
+          "intent": "Bind approval, candidate identity and controller provenance independently.",
+          "observable": "Reject an unapproved controller input before execution.",
+          "selector": {
+            "runner": "pytest",
+            "node_id": "tests/unit/scripts/test_native_controller_workflow.py::test_controller_binding_rejects_unapproved_source[bytes]"
+          }
+        },
+        {
+          "case_id": "select-independent-controller-bytes-from-approved-event-authority-workflow",
+          "scenario_id": "select-independent-controller-bytes-from-approved-event-authority",
+          "method": "test",
+          "intent": "Bind approval, candidate identity and controller provenance independently.",
+          "observable": "Reject an unapproved controller input before execution.",
+          "selector": {
+            "runner": "pytest",
+            "node_id": "tests/unit/scripts/test_native_controller_workflow.py::test_controller_binding_rejects_unapproved_source[workflow]"
+          }
+        },
+        {
+          "case_id": "select-independent-controller-bytes-from-approved-event-authority-branch",
+          "scenario_id": "select-independent-controller-bytes-from-approved-event-authority",
+          "method": "test",
+          "intent": "Bind approval, candidate identity and controller provenance independently.",
+          "observable": "Reject an unapproved controller input before execution.",
+          "selector": {
+            "runner": "pytest",
+            "node_id": "tests/unit/scripts/test_native_controller_workflow.py::test_controller_binding_rejects_unapproved_source[branch]"
+          }
+        },
+        {
+          "case_id": "select-independent-controller-bytes-from-approved-event-authority-event-drift",
+          "scenario_id": "select-independent-controller-bytes-from-approved-event-authority",
+          "method": "test",
+          "intent": "Cross-check declared event and captured subject provenance.",
+          "observable": "Protected push and exact captured subject are accepted only with matching controller authority.",
+          "selector": {
+            "runner": "pytest",
+            "node_id": "tests/unit/scripts/test_native_controller_workflow.py::test_controller_binding_rejects_event_or_capture_drift[event]"
+          }
+        },
+        {
+          "case_id": "select-independent-controller-bytes-from-approved-event-authority-subject-drift",
+          "scenario_id": "select-independent-controller-bytes-from-approved-event-authority",
+          "method": "test",
+          "intent": "Cross-check declared event and captured subject provenance.",
+          "observable": "Protected push and exact captured subject are accepted only with matching controller authority.",
+          "selector": {
+            "runner": "pytest",
+            "node_id": "tests/unit/scripts/test_native_controller_workflow.py::test_controller_binding_rejects_event_or_capture_drift[subject]"
+          }
+        },
+        {
+          "case_id": "select-independent-controller-bytes-from-approved-event-authority-push-protected",
+          "scenario_id": "select-independent-controller-bytes-from-approved-event-authority",
+          "method": "test",
+          "intent": "Cross-check declared event and captured subject provenance.",
+          "observable": "Protected push and exact captured subject are accepted only with matching controller authority.",
+          "selector": {
+            "runner": "pytest",
+            "node_id": "tests/unit/scripts/test_native_controller_workflow.py::test_controller_binding_on_push_requires_protected_event[protected]"
+          }
+        },
+        {
+          "case_id": "select-independent-controller-bytes-from-approved-event-authority-push-unprotected",
+          "scenario_id": "select-independent-controller-bytes-from-approved-event-authority",
+          "method": "test",
+          "intent": "Cross-check declared event and captured subject provenance.",
+          "observable": "Protected push and exact captured subject are accepted only with matching controller authority.",
+          "selector": {
+            "runner": "pytest",
+            "node_id": "tests/unit/scripts/test_native_controller_workflow.py::test_controller_binding_on_push_requires_protected_event[unprotected]"
           }
         }
       ]

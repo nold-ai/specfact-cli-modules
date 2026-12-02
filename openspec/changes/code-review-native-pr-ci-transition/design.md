@@ -25,3 +25,9 @@ Independent security/correctness review, real signature negative controls, a fre
 Exact-head quality jobs exposed a modules-owned generator dependency on TyperArgument.human_readable_name, removed in Typer 0.29.1. The data shape remains a Click or Typer positional argument with an optional explicit metavar and canonical name. Keep the existing helper signature and metadata dictionaries. Select explicit metavar when non-None; otherwise render the canonical uppercase argument name. Preserve explicitly empty metavars. A new abstraction or project dependency pin is unnecessary.
 
 The focused-fix exception applies because runtime evidence identifies one helper, its interface and output semantics remain unchanged, and real current and legacy argument objects provide a cheap regression. Existing native evidence directly selects the changed docs test file. Do not expand coverage roots or add a dead script mapping. The independent review and exact-head quality gates remain required.
+
+## Hosted controller source
+
+For pull requests, take the approved controller from the immutable protected event base. For protected pushes, take it from the pushed commit. Keep controller provenance separate from the candidate worktree and the merge base used by the review. Check the digest immediately before invocation and retain the selection record with the existing independent receipt.
+
+Before the protected base contains the controller, the named repair comparison can use a non-secret repository input separately approved by the repository owner. It binds the event base, candidate head and tree, running reusable workflow blob, and independently reviewed controller bytes. Review fails if a binding or digest differs. Once the protected controller is live, remove the temporary input. The existing required signed reviewer, tools, complete member inventory, and policy remain in effect.
