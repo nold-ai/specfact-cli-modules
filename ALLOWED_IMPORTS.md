@@ -33,6 +33,9 @@ This repository allows `specfact_cli.*` imports only for CORE/SHARED APIs that r
 - `specfact_cli.validators.schema`
 - `specfact_cli.versioning`
 
+The Project bundle may import the exact Core module `specfact_cli.traceability` for the
+requirements-only orphan report. Core #242 documents and owns this shared classifier.
+
 All other `specfact_cli.*` imports are treated as MIGRATE-tier and are forbidden in bundle code.
 
 ## Module Group Isolation Rules

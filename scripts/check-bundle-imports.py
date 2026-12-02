@@ -143,8 +143,11 @@ def _scan_python_file(bundle_name: str, file_path: Path) -> list[Violation]:
         return violations
 
     for line, module_name in _extract_imported_modules(tree):
-        if module_name.startswith("specfact_cli.") and not _is_allowed_prefix(
-            module_name, ALLOWED_SPECFACT_CLI_PREFIXES
+        allowed_project_import = bundle_name == "specfact_project" and module_name == "specfact_cli.traceability"
+        if (
+            module_name.startswith("specfact_cli.")
+            and not allowed_project_import
+            and not _is_allowed_prefix(module_name, ALLOWED_SPECFACT_CLI_PREFIXES)
         ):
             violations.append(
                 Violation(

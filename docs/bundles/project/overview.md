@@ -28,6 +28,7 @@ The project lifecycle surface loads from this bundle under **`specfact project`*
 |--------|---------|
 | `link-backlog` | Link a project bundle to a backlog adapter and project id |
 | `health-check` | Project health including backlog graph checks |
+| `orphans` | Report disconnected normalized requirements in a local bundle |
 | `devops-flow` | Integrated DevOps stage actions for a linked bundle |
 | `snapshot` | Save the linked backlog graph as a baseline snapshot |
 | `regenerate` | Re-derive plan state from bundle + backlog graph |
@@ -74,9 +75,12 @@ The project prompt set includes `/specfact.08-simplify`, which reads `.specfact/
 ```bash
 specfact project link-backlog --adapter github --project-id owner/repo --bundle my-bundle --repo .
 specfact project health-check --project-name my-bundle --repo .
+specfact project orphans --bundle my-bundle --repo .
 specfact project sync bridge --help
 specfact project version check --bundle my-bundle --repo .
 ```
+
+The orphan report is advisory. It lists disconnected requirement IDs from the selected bundle's normalized inputs in stable order. Incoming requirement links count as connections. The report leaves the bundle unchanged and does not check whether declared external targets exist. It requires Core's requirement traceability API, verified with Core 0.56.2.
 
 ## See also
 

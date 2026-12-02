@@ -1,5 +1,5 @@
 name: nold-ai/specfact-project
-version: 0.41.34
+version: 0.42.0
 commands:
   - project
   - plan
@@ -27,5 +27,4 @@ core_compatibility: '>=0.40.0,<1.0.0'
 description: Official SpecFact project bundle package.
 bundle_group_command: project
 integrity:
-  checksum: sha256:7095c530499951a6055a16a0ad18272305d10e2d45097568a6c1fdc9738f7388
-  signature: VzXH1csXfKqi807MFWeevEqThfVR2315SiXaA08Fgy7+6w1p4tOSXbf06dHxoS744RopiDgRHpZRc/lwQS3GAQ==
+  checksum: sha256:5c3ca5dd9fcd2e54c312c61de3b3959a310bff280ea3cd6932ca49ef740b7c50
