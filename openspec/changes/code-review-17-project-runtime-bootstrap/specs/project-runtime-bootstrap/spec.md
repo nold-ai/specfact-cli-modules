@@ -161,7 +161,7 @@ code review runtime inspect SHALL remain read-only and runtime prepare SHALL ini
 - **THEN** it reports that custom global configuration is unsupported before native queries rather than silently ignoring the selection
 
 ### Requirement: First Hatch delivery review handoff
-For delivery verification of the first Hatch milestone, the approved local ARM64 Darwin feature-worktree exception SHALL recognize staged portable-runtime fixture changes that already schedule the blocking capsule workflow. It SHALL defer only capsule review and retain the existing platform, CI, branch, worktree, indexed workflow, independent job and candidate guards. All other Block 2 checks SHALL still execute. This requirement covers delivery verification only and does not claim public runtime CLI adoption or completion of change 17.
+The approved local ARM64 Darwin feature-worktree exception SHALL recognize staged portable-runtime fixture changes that already schedule the blocking capsule workflow. It SHALL defer only capsule review and retain existing platform, CI, branch, worktree, indexed workflow, independent job and candidate guards. All other Block 2 checks SHALL execute. This covers only first Hatch delivery verification. Public runtime CLI adoption and change 17 completion remain separate.
 
 #### Scenario: Staged portable runtime fixture schedules mandatory review
 - **GIVEN** an approved local ARM64 Darwin feature worktree with both required indexed review jobs and a staged portable-runtime fixture change
