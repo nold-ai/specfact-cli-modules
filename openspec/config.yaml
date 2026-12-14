@@ -41,7 +41,9 @@ context: |
   (do not invent permalinks; match published modules.specfact.io). Core user docs live on **docs.specfact.io**;
   keep cross-links honest when a change affects both repos.
 
-  OpenSpec discipline: Spec deltas before tests before implementation; **TDD_EVIDENCE.md** for behavior changes.
+  OpenSpec discipline: Spec deltas before tests before implementation. **TDD_EVIDENCE.md**
+  remains required for behavior changes under effective governance. For the planned R09 transition,
+  see docs/agent-rules/40-openspec-and-tdd.md#planned-ordinary-current-run-evidence.
   **Archive** changes only via `openspec archive <change-id>` (no manual folder moves); update **CHANGE_ORDER.md**
   when lifecycle changes.
 
@@ -81,7 +83,7 @@ rules:
   tasks:
     - >-
       Enforce SDD+TDD order: branch/worktree → spec deltas → failing tests → implementation → passing tests →
-      TDD_EVIDENCE.md → quality gates → PR.
+      validation evidence under the rules below → quality gates → PR.
     - >-
       Before GitHub issue creation or parent linking, consult `.specfact/backlog/github_hierarchy_cache.md`; rerun
       `python scripts/sync_github_hierarchy_cache.py` when the cache is missing or stale. Treat this cache as ephemeral
@@ -91,7 +93,10 @@ rules:
       blockers, blocked-by relationships, and `in progress` concurrency verification before implementation begins.
     - Include module signing / version-bump tasks when `module-package.yaml` or bundle payloads change (see AGENTS.md).
     - Include `hatch run validate-prompt-commands` when bundle prompt resources under `packages/*/resources/prompts` or prompt validation tooling changes.
-    - Record TDD evidence in `openspec/changes/<change-id>/TDD_EVIDENCE.md` for behavior changes.
+    - >-
+      Record behavior-change evidence in openspec/changes/<change-id>/TDD_EVIDENCE.md under effective governance.
+      Once the owner-authorized R09 migration is in effect for the change, follow the ordinary current-run evidence
+      guidance in docs/agent-rules/40-openspec-and-tdd.md#planned-ordinary-current-run-evidence.
     - |-
       SpecFact code review JSON (dogfood, required before PR): Include tasks to
         - (1) Ensure `.specfact/code-review.json` is present and **fresh**: if the file is missing, or its
