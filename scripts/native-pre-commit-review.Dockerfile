@@ -75,7 +75,8 @@ RUN cd /opt/customer/lib/python3.12/site-packages && \
     sha256sum -c /opt/review-build/crosshair-after.txt
 RUN mkdir -m 700 /tmp/review-install && \
     env -i HOME=/tmp/review-install PATH=/opt/customer/bin:/usr/bin:/bin \
-      SPECFACT_ALLOW_UNSIGNED=0 SPECFACT_MODULES_BRANCH=main \
+      SPECFACT_ALLOW_UNSIGNED=0 \
+      SPECFACT_REGISTRY_INDEX_URL=https://raw.githubusercontent.com/nold-ai/specfact-cli-modules/d34d407b7a42d9c8ee07ee2cdfaaf7991e6da83e/registry/index.json \
       /opt/customer/bin/python -I -m specfact_cli.cli module install \
       nold-ai/specfact-code-review --scope user --version 0.51.2 --source marketplace && \
     mv /tmp/review-install/.specfact/modules /opt/review-modules && \
