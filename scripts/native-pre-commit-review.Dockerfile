@@ -37,11 +37,23 @@ pins.extend(item for item in dependencies if Requirement(item).name not in {"ruf
 fixture = tomllib.loads((root / "hatch-bootstrap.toml").read_text())
 (root / "hatch-fixture-requirements.txt").write_text("\n".join(fixture["envs"]["review"]["dependencies"]) + "\n")
 workflow = (root / "native-pr-review.yml").read_text()
-hashes = re.findall(r"([a-f0-9]{64}  crosshair/(?:core|dynamic_typing|main)\.py)", workflow)
-if len(hashes) != 6:
-    raise SystemExit("Protected workflow must pin the three CrossHair files before and after the patch.")
-(root / "crosshair-before.txt").write_text("\n".join(hashes[:3]) + "\n")
-(root / "crosshair-after.txt").write_text("\n".join(hashes[3:]) + "\n")
+sources = (
+    "crosshair/core.py",
+    "crosshair/dynamic_typing.py",
+    "crosshair/main.py",
+    "crosshair/libimpl/builtinslib.py",
+)
+for phase, output in (("ORIGINAL", "crosshair-before.txt"), ("PATCHED", "crosshair-after.txt")):
+    blocks = re.findall(rf"<<'{phase}'\n(.*?)^[ \t]*{phase}[ \t]*$", workflow, re.M | re.S)
+    if len(blocks) != 1:
+        raise SystemExit(f"Protected workflow must contain one CrossHair {phase} hash block.")
+    hashes = [line.strip() for line in blocks[0].splitlines()]
+    if len(hashes) != len(sources) or any(
+        not re.fullmatch(rf"[a-f0-9]{{64}}  {re.escape(source)}", row)
+        for row, source in zip(hashes, sources, strict=True)
+    ):
+        raise SystemExit(f"Protected workflow must pin each of the four CrossHair files in {phase} order.")
+    (root / output).write_text("\n".join(hashes) + "\n")
 PY
 
 RUN /opt/customer/bin/pip install --no-cache-dir -r controller-requirements.txt -c controller-constraints.txt && \
