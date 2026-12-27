@@ -66,7 +66,9 @@ jobs:
           python -I -m venv "$trusted/semgrep"
           "$trusted/semgrep/bin/python" -I -m pip install -r "$trusted/semgrep-requirement.txt" -c "$trusted/semgrep-constraints.txt"
           cd "$trusted"
-          env -i HOME="$trusted/home" PATH="$trusted/venv/bin:/usr/bin:/bin" SPECFACT_MODULES_BRANCH=main \
+          reviewer_index="https://raw.githubusercontent.com/nold-ai/specfact-cli-modules/d34d407b7a42d9c8ee07ee2cdfaaf7991e6da83e/registry/index.json"
+          env -i HOME="$trusted/home" PATH="$trusted/venv/bin:/usr/bin:/bin" \
+            SPECFACT_REGISTRY_INDEX_URL="$reviewer_index" SPECFACT_ALLOW_UNSIGNED=0 \
             "$trusted/venv/bin/python" -I -m specfact_cli.cli \
             module install nold-ai/specfact-code-review --scope user --version 0.51.2 --source marketplace
           cp "$GITHUB_WORKSPACE/scripts/native_pr_review.py" "$trusted/native_pr_review.py"
