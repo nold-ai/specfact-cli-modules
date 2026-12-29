@@ -112,3 +112,63 @@
          if message.traceback:
              debug("Traceback for output message:\n", message.traceback)
          if message.state > MessageType.PRE_UNSAT:
+--- a/crosshair/libimpl/builtinslib.py
++++ b/crosshair/libimpl/builtinslib.py
+@@ -14,6 +14,7 @@
+ from array import array
+ from collections.abc import Mapping
+ from dataclasses import dataclass
++from inspect import getattr_static
+ from itertools import zip_longest
+ from math import inf, isfinite, isinf, isnan, nan
+ from numbers import Integral, Number, Real
+@@ -3085,6 +3086,8 @@
+     def _create_up_to(self, size: int) -> None:
+         new_var_queue = self._new_var_queue
+         num_to_add = size - len(self._created_vars)
++        if num_to_add <= 0:
++            return
+         if len(new_var_queue) < num_to_add:
+             self._queue_up_to(size)
+         self._new_var_queue = new_var_queue[num_to_add:]
+@@ -4659,6 +4662,23 @@
+     return make
+ 
+ 
++def _known_dict_key_hashability(key: object) -> Optional[bool]:
++    """Classify keys whose hashability can be decided without a callback."""
++    key_type = type(key)
++    if getattr_static(key_type, "__hash__") is None:
++        return False
++    if key_type is tuple:
++        for item in key:
++            hashability = _known_dict_key_hashability(item)
++            if hashability is not True:
++                return hashability
++        return True
++    scalar_types = (str, bytes, int, float, complex, bool, type(None))
++    if any(key_type is builtin for builtin in scalar_types):
++        return True
++    return None
++
++
+ def make_dictionary(creator: SymbolicFactory, key_type=Any, value_type=Any):
+     space, varname = creator.space, creator.varname
+     if pytype_uses_heap(key_type):
+@@ -4670,7 +4690,15 @@
+         orig_kv = kv[:]
+ 
+         def ensure_keys_are_unique() -> bool:
+-            return len(set(deep_realize(k) for k, _ in orig_kv)) == len(orig_kv)
++            with NoTracing():
++                seen = set()
++            for symbolic_key, _ in orig_kv:
++                key = deep_realize(symbolic_key)
++                with NoTracing():
++                    if _known_dict_key_hashability(key) is False:
++                        return False
++                    seen.add(key)
++            return len(seen) == len(orig_kv)
+ 
+         space.defer_assumption("dict keys are unique", ensure_keys_are_unique)
+         return SimpleDict(kv)

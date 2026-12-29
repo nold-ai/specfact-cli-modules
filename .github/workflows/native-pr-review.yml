@@ -66,7 +66,9 @@ jobs:
           python -I -m venv "$trusted/semgrep"
           "$trusted/semgrep/bin/python" -I -m pip install -r "$trusted/semgrep-requirement.txt" -c "$trusted/semgrep-constraints.txt"
           cd "$trusted"
-          env -i HOME="$trusted/home" PATH="$trusted/venv/bin:/usr/bin:/bin" SPECFACT_MODULES_BRANCH=main \
+          reviewer_index="https://raw.githubusercontent.com/nold-ai/specfact-cli-modules/d34d407b7a42d9c8ee07ee2cdfaaf7991e6da83e/registry/index.json"
+          env -i HOME="$trusted/home" PATH="$trusted/venv/bin:/usr/bin:/bin" \
+            SPECFACT_REGISTRY_INDEX_URL="$reviewer_index" SPECFACT_ALLOW_UNSIGNED=0 \
             "$trusted/venv/bin/python" -I -m specfact_cli.cli \
             module install nold-ai/specfact-code-review --scope user --version 0.51.2 --source marketplace
           cp "$GITHUB_WORKSPACE/scripts/native_pr_review.py" "$trusted/native_pr_review.py"
@@ -82,12 +84,14 @@ jobs:
           86c4c6d34f48ee8c0bd16e4791485aa016bda8284491813dd2217bc9583aa986  crosshair/core.py
           a6783e90170fec0f02af0526ae1400c7f9d72f2ab66a6cd487078d2a5009aa9f  crosshair/dynamic_typing.py
           b386c0e7a31ce603cad652a86252e4e4815d4f21be256b65c9b0791ee2fce969  crosshair/main.py
+          6dbd3958170035bedb391c611f644003f0e75bd045c5523f48dd1a2012cfb4d9  crosshair/libimpl/builtinslib.py
           ORIGINAL
           git apply "$patch"
           sha256sum -c /dev/stdin <<'PATCHED'
           202bb8a2211a01bfd3cee3a3674b71f40ee9accd34447dcceca47dea5c3324b5  crosshair/core.py
           a698815202099fd262354c5aeabcb8346a478f2cc9fdab0b43c0770ead9a8ab6  crosshair/dynamic_typing.py
           ed9614854db0ed7fabc9abd6ae920ffd41a7214a2067e24f86e0ed78e67943bf  crosshair/main.py
+          19e4e9a1f7319e3e84f115fc25391fd371b87f783433c74aeb852110f4af4e6d  crosshair/libimpl/builtinslib.py
           PATCHED
       - name: Verify immutable core registry APIs
         run: |
