@@ -2,7 +2,7 @@
 
 ### Requirement: Current Execution Is the Lean Default
 
-Requirements SHALL default to current reconciliation from supplied current plan and JUnit inputs without historical RED, frozen mapping approvals or seals. It SHALL report current execution and chronology as independent claims and SHALL NOT execute Git, pytest or network operations. Required selected acceptance cases SHALL pass ordinarily, with no expected-failure metadata: XFAIL and XPASS, including a passed outcome with an empty `wasxfail` marker, SHALL remain non-passing acceptance proof. The existing test invocation must preserve that distinction in its output; no second evidence-only test run is required.
+Requirements SHALL default to current reconciliation of supplied plan and JUnit without retained RED, frozen mapping approvals or seals. Current execution and chronology SHALL be separate claims. Reconciliation SHALL NOT run Git, pytest or network operations. Required selected cases SHALL pass ordinarily without xfail metadata. XFAIL, XPASS and empty `wasxfail` markers SHALL remain non-passing. Existing test output SHALL preserve this distinction without requiring an evidence-only rerun.
 
 #### Scenario: Fresh current results pass without history
 
@@ -26,16 +26,7 @@ Requirements SHALL default to current reconciliation from supplied current plan 
 
 ### Requirement: Passing Results Are Bound to the Current Request
 
-Reconciliation SHALL compare supplied execution metadata against the submitted
-current plan identity/digest, exact canonical selector set, source revision/tree
-and execution environment identity. When scenario associations are supplied,
-their mapping digest SHALL also match. JUnit cases SHALL carry the canonical
-`specfact.selector` identity; display names or class names alone SHALL NOT prove
-a selected result. Missing, ambiguous or mismatched required identity SHALL
-remain non-passing even when the displayed tests pass. These are current-run
-consistency checks, not frozen development mappings or history requirements.
-Core SHALL remain responsible for authenticating protected execution provenance;
-matching local metadata alone SHALL NOT grant CI authority.
+Reconciliation SHALL match current metadata to plan identity and digest, exact canonical selectors, source revision/tree and execution environment. For supplied scenario associations, execution evidence SHALL carry the matching current mapping digest. JUnit SHALL carry canonical `specfact.selector` identities. Missing, ambiguous or mismatched bindings are non-passing even when tests pass. Core SHALL authenticate protected execution provenance. Local metadata alone SHALL NOT grant CI authority.
 
 #### Scenario: Passing selectors belong to another plan or source
 
@@ -43,12 +34,14 @@ matching local metadata alone SHALL NOT grant CI authority.
 - **WHEN** reconciliation compares execution metadata with the current request
 - **THEN** current execution remains non-passing with the mismatched identity identified
 - **AND** matching test names cannot substitute for the required binding.
+- **AND** the checks SHALL use the submitted current inputs without requiring frozen development mappings or history.
 
 #### Scenario: Canonical identity or binding is missing
 
 - **GIVEN** passing outcomes without required execution metadata or canonical selector identity
 - **WHEN** current reconciliation runs
 - **THEN** observations may remain diagnostic context but cannot establish a passing current-execution claim.
+- **AND** display names or class names alone SHALL NOT prove a selected result.
 
 ### Requirement: Optional Associations Preserve Honest Coverage
 
@@ -107,25 +100,7 @@ Ordinary current-run consumers SHALL remain usable without prior local workflow 
 
 ### Requirement: Acceptance Uniqueness Is Per Selected Execution Unit
 
-Exactly-once acceptance SHALL apply per canonical selector within a selected execution unit: candidate source identity, environment/matrix lane, logical suite or shard and designated job attempt. Distinct required matrix units SHALL remain separate; each unit SHALL satisfy its own complete expected selector set. Core SHALL select the current authoritative units/attempts from trusted workflow metadata, not whichever artifact passes. A newer designated attempt that is pending, failed, cancelled or unavailable SHALL NOT fall back to an older passing attempt. Ambiguous attempt selection or duplicate selected outcomes inside one unit SHALL remain non-passing. The module SHALL compare supplied unit identity without performing Git, test or network operations; local declarations alone SHALL NOT establish CI authority.
-
-The shared execution-unit identity SHALL be a compact UTF-8 JSON array with
-this fixed field order:
-`[candidate_binding, environment_binding, matrix_lane, suite_or_shard, provider, run_id, run_attempt, job_id]`.
-Candidate and environment bindings SHALL retain their existing report/plan
-identity values and types; the remaining six fields SHALL be strings. The tuple
-SHALL NOT replace the existing binding checks.
-Matrix lane and suite/shard SHALL use stable configured identifiers, never
-ambiguous display names; an absent matrix lane is the empty string. For GitHub,
-provider is `github-actions` and run ID, run attempt and actual job execution ID
-are canonical decimal strings from trusted metadata; reruns retain distinct
-attempt/job identities. Local execution uses provider `local`, the current
-invocation ID, attempt `1` and the selected command's configured job ID, without
-claiming CI authority. Core selection and module comparison SHALL use exact
-ordered-value equality after parsing this same representation, not raw JSON
-whitespace. Missing or ambiguous required identity SHALL remain non-passing.
-This reuses existing bindings and execution metadata; no new hash, registry,
-receipt, extra execution or approval protocol is required.
+Each required unit SHALL match its complete expected canonical selector set exactly once per selector, keyed by candidate, environment/matrix lane, logical suite/shard and designated job attempt. Core SHALL select current units and attempts from trusted workflow metadata. Ambiguous selection, duplicates and fallback to older passing attempts SHALL NOT satisfy acceptance. Module comparison SHALL perform no Git, test or network operations. Local declarations alone SHALL NOT establish CI authority.
 
 #### Scenario: A selector runs in two required matrix environments
 
@@ -151,9 +126,16 @@ receipt, extra execution or approval protocol is required.
 - **GIVEN** current plan and output metadata disagree on an ordered execution-unit field, or substitute a job display name for its canonical identifier
 - **WHEN** modules compares the supplied unit with the unit selected by core
 - **THEN** reconciliation remains non-passing rather than inferring equality from matching test names.
+- **AND** for all units, the shared identity SHALL be a compact UTF-8 JSON array in this fixed order: `[candidate_binding, environment_binding, matrix_lane, suite_or_shard, provider, run_id, run_attempt, job_id]`.
+- **AND** the first two fields SHALL retain existing report/plan identity values and types. The other six SHALL be strings. The tuple SHALL NOT replace existing binding checks.
+- **AND** matrix lane and suite/shard SHALL use stable configured identifiers. Display names SHALL NOT substitute, and an absent matrix lane SHALL be the empty string.
+- **AND** GitHub units SHALL use `github-actions` and canonical decimal strings from trusted metadata for run ID, attempt and actual job execution ID. Reruns SHALL retain distinct attempt and job identities.
+- **AND** local units SHALL use provider `local`, the current invocation ID, attempt `1` and the selected command’s configured job ID, without claiming CI authority.
+- **AND** Core and Modules SHALL compare exact ordered parsed values independent of JSON whitespace. Existing bindings and execution metadata suffice without a new hash, registry, receipt, extra execution or approval protocol.
 
 #### Scenario: Canonical unit metadata is incomplete
 
 - **GIVEN** an execution-unit array with a missing or extra field, an invalid binding type or a non-string value in one of the remaining six slots
 - **WHEN** current results are parsed
 - **THEN** the malformed identity is rejected without selecting a passing artifact by fallback.
+- **AND** any missing or ambiguous required identity SHALL remain non-passing.

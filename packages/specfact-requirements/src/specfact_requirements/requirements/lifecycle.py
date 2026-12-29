@@ -395,26 +395,35 @@ def evaluate_mapping(
     )
 
 
-def _junit_case_result(test_case: ET.Element) -> tuple[str | None, str]:
-    """Extract the canonical selector and terminal outcome from one testcase."""
-    selector = next(
-        (
-            property_.get("value")
-            for property_ in test_case.findall("./properties/property")
-            if property_.get("name") == "specfact.selector"
-        ),
-        None,
+def _has_expected_failure_marker(test_case: ET.Element, properties: list[ET.Element]) -> bool:
+    """Recognize expected-failure markers regardless of case or attribute value."""
+    expected_failure_markers = {"xfail", "wasxfail", "xpass"}
+    marker_names = [*test_case.attrib, *(entry.get("name", "") for entry in properties)]
+    status = test_case.get("status", "").casefold()
+    return status in expected_failure_markers or any(
+        name.casefold() in expected_failure_markers for name in marker_names
     )
+
+
+def _junit_case_result(test_case: ET.Element, *, current: bool) -> tuple[str | None, str]:
+    """Extract the canonical selector and terminal outcome from one testcase."""
+    properties = test_case.findall("./properties/property")
+    selectors = [entry.get("value") for entry in properties if entry.get("name") == "specfact.selector"]
+    if current and len(selectors) != 1:
+        return None, "invalid-selector"
+    selector = selectors[0] if selectors else None
     if test_case.find("failure") is not None:
         return selector, "failed"
     if test_case.find("error") is not None:
         return selector, "errored"
     if test_case.find("skipped") is not None:
         return selector, "skipped"
+    if current and _has_expected_failure_marker(test_case, properties):
+        return selector, "expected-failure"
     return selector, "passed"
 
 
-def _junit_results(junit_path: Path) -> tuple[dict[str, list[str]], list[str], str | None]:
+def _junit_results(junit_path: Path, *, current: bool = False) -> tuple[dict[str, list[str]], list[str], str | None]:
     """Safely parse bounded JUnit XML and preserve a digest only on success."""
     try:
         descriptor = os.open(junit_path, os.O_RDONLY | os.O_NONBLOCK)
@@ -435,17 +444,20 @@ def _junit_results(junit_path: Path) -> tuple[dict[str, list[str]], list[str], s
     results: dict[str, list[str]] = {}
     findings: list[str] = []
     for test_case in root.iter("testcase"):
-        selector, outcome = _junit_case_result(test_case)
+        selector, outcome = _junit_case_result(test_case, current=current)
         if not _is_text(selector):
-            findings.append("junit-selector-missing")
+            findings.append("junit-selector-invalid" if current else "junit-selector-missing")
             continue
         results.setdefault(str(selector), []).append(outcome)
     return results, findings, f"sha256:{hashlib.sha256(payload).hexdigest()}"
 
 
-def _trusted_plan(plan_report: Mapping[str, Any]) -> Mapping[str, Any]:
+def _trusted_plan(plan_report: Mapping[str, Any], *, current: bool) -> Mapping[str, Any]:
     """Return the plan only when its lifecycle report authorizes reconciliation."""
-    if plan_report.get("gate_decision") != "pass" or plan_report.get("observed_maturity") != "test-authored":
+    maturities = ("planned", "accepted", "test-authored") if current else ("test-authored",)
+    if plan_report.get("gate_decision") != "pass" or plan_report.get("observed_maturity") not in maturities:
+        if current:
+            raise ValueError("plan report must be a passing lifecycle report with a current plan")
         raise ValueError("plan report must be a passing test-authored lifecycle report")
     plan = plan_report.get("plan")
     if (
@@ -489,9 +501,11 @@ def _execution_cases(cases: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return executable_cases
 
 
-def _plan_cases(plan_report: Mapping[str, Any]) -> tuple[str, str, Mapping[str, Any], list[dict[str, Any]]]:
-    """Accept only a complete test-authored lifecycle plan for reconciliation."""
-    plan = _trusted_plan(plan_report)
+def _plan_cases(
+    plan_report: Mapping[str, Any], *, current: bool = False
+) -> tuple[str, str, Mapping[str, Any], list[dict[str, Any]]]:
+    """Verify the submitted lifecycle plan and select its executable cases."""
+    plan = _trusted_plan(plan_report, current=current)
     all_cases = _consistent_plan_cases(plan)
     cases = _execution_cases(all_cases)
     return str(plan["mapping_digest"]), str(plan["plan_digest"]), plan, cases
@@ -511,7 +525,7 @@ def _selector_result_finding(selector: str, outcomes: list[str], expected_outcom
 def _selector_result_findings(expected: set[str], results: Mapping[str, list[str]], run_stage: str) -> list[str]:
     """Reconcile every expected selector with one JUnit terminal outcome."""
     expected_outcome = "failed" if run_stage == "red" else "passed"
-    maturity = "red" if run_stage == "red" else "final"
+    maturity = run_stage
     findings = [
         _selector_result_finding(selector, results.get(selector, []), expected_outcome, maturity)
         for selector in sorted(expected)
@@ -572,7 +586,12 @@ def _validate_reconciliation_context(context: ReconciliationContext) -> None:
     """Reject unsupported reconciliation provenance before examining results."""
     if context.run_stage not in {"red", "final"}:
         raise ValueError("run stage must be red or final")
-    if _SOURCE_REF_PATTERN.fullmatch(context.source_ref) is None:
+    _validate_source_ref(context.source_ref)
+
+
+def _validate_source_ref(source_ref: object) -> None:
+    """Require the caller to identify exactly one Git revision."""
+    if not isinstance(source_ref, str) or _SOURCE_REF_PATTERN.fullmatch(source_ref) is None:
         raise ValueError("source ref must be a full lowercase Git object id")
 
 
@@ -630,6 +649,62 @@ def _resolved_reconciliation_context(
         raise ValueError("reconciliation context requires run_stage and source_ref") from error
 
 
+def _current_binding_findings(plan_report: Mapping[str, Any], expected: Mapping[str, Any]) -> list[str]:
+    """Compare producer metadata with the caller's validated plan and request."""
+    findings = []
+    if plan_report.get("source_ref") != expected["source_ref"]:
+        findings.append("current-request-invalid:source_ref")
+    source_tree = expected["source_tree"]
+    if not isinstance(source_tree, str) or _SOURCE_REF_PATTERN.fullmatch(source_tree) is None:
+        findings.append("current-request-invalid:source_tree")
+    if not _is_text(expected["environment"]):
+        findings.append("current-request-invalid:environment")
+    metadata = plan_report.get("execution_metadata")
+    if not isinstance(metadata, Mapping):
+        return [*findings, "current-execution-metadata-missing"]
+    for field, value in expected.items():
+        observed = metadata.get(field)
+        if field == "selectors" and isinstance(observed, list) and all(isinstance(item, str) for item in observed):
+            observed = sorted(observed)
+        if observed != value:
+            findings.append(f"current-execution-binding-mismatch:{field}")
+    return findings
+
+
+def _reconcile_current_junit(plan_report: Mapping[str, Any], junit_path: Path, source_ref: str) -> dict[str, Any]:
+    """Evaluate the trusted caller's paired metadata and JUnit for one selected run.
+
+    Core owns authentication and execution-unit selection for protected checks.
+    """
+    _validate_source_ref(source_ref)
+    mapping_digest, plan_digest, _, cases = _plan_cases(plan_report, current=True)
+    selectors = sorted(str(case["node_id"]) for case in cases)
+    expected = {
+        "plan_digest": plan_digest,
+        "mapping_digest": mapping_digest,
+        "selectors": selectors,
+        "source_ref": source_ref,
+        "source_tree": plan_report.get("source_tree"),
+        "environment": plan_report.get("environment"),
+    }
+    results, junit_findings, junit_digest = _junit_results(junit_path, current=True)
+    findings = [
+        *_current_binding_findings(plan_report, expected),
+        *junit_findings,
+        *_selector_result_findings(set(selectors), results, "current"),
+    ]
+    return {
+        "schema_version": "3",
+        "current_execution": {
+            **expected,
+            "status": "fail" if findings else "pass",
+            "junit_digest": junit_digest,
+        },
+        "red_green_chronology": {"status": "not-evaluated"},
+        "findings": sorted(set(findings)),
+    }
+
+
 @beartype
 @ensure(lambda result: isinstance(result, dict))
 def reconcile_junit(
@@ -639,6 +714,8 @@ def reconcile_junit(
     **legacy_context: Any,
 ) -> dict[str, Any]:
     """Reconcile trusted JUnit results without starting a test process."""
+    if context is None and legacy_context.keys() == {"source_ref"}:
+        return _reconcile_current_junit(plan_report, junit_path, legacy_context["source_ref"])
     context = _resolved_reconciliation_context(context, legacy_context)
     _validate_reconciliation_context(context)
     mapping_digest, plan_digest, submitted_plan, cases = _plan_cases(plan_report)

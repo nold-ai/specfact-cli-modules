@@ -66,6 +66,31 @@ This modules repository does not require a sibling internal wiki checkout. When 
 
 Record the failing-before and passing-after runs in `openspec/changes/<change-id>/TDD_EVIDENCE.md`. Behavior work is blocked until failing-first evidence exists.
 
+### Planned ordinary current-run evidence
+
+The current `TDD_EVIDENCE.md` requirement applies until the owner-authorized
+R09 migration is in effect for the change. After that migration, ordinary
+changes may record current-run validation in concise notes or existing CI
+artifacts. Keep spec-first development, the relevant failing-before and
+passing-after evidence, and separate independent outcomes. If focused
+reproduction is impractical, record why and use an alternative negative control
+under the approved R09 policy.
+
+A current-run pass establishes current execution only. Explicit legacy RED/final
+remains opt-in and retains strict source, result provenance and chronology
+checks. Follow the [pre-commit order](./50-quality-gates-and-review.md#pre-commit-order).
+Block 2 checks applicable staged OpenSpec evidence at planned maturity and
+continues to run applicable independent code review and contract checks.
+Maintain required CI, module signatures and independent review throughout the
+migration.
+
+The signed, installed-compatible [Modules #481 handoff][modules-r09] precedes
+Core adoption. [Core #740][core-r09] owns the separate trusted pilot and
+coordinated enforcement decision.
+
+[modules-r09]: https://github.com/nold-ai/specfact-cli-modules/issues/481
+[core-r09]: https://github.com/nold-ai/specfact-cli/issues/740
+
 ## Archive after merge
 
 - When a change is implemented and merged, finalize it only with the OpenSpec CLI: `openspec archive <change-id>`.

@@ -1,5 +1,5 @@
 name: nold-ai/specfact-requirements
-version: 0.5.1
+version: 0.5.2
 commands:
   - requirements
 tier: official
@@ -19,5 +19,4 @@ description: Official SpecFact requirements evidence runtime bundle package.
 category: project
 bundle_group_command: requirements
 integrity:
-  checksum: sha256:e519010945bbfa5a46338bc183db52e522bccd6af27cc95fc2649b1688bc587b
-  signature: 94kvgAgNngAy23/2T7xToTwgeXsQl77032ZWFNiDO1A0jkWeY66CFz/B5F9/joadJNmWAuZATOQbkrrahBFzAw==
+  checksum: sha256:a5f90d152908e910ea805451f493899893b870d90579728f1d75ea513390f407
