@@ -188,6 +188,52 @@ def test_accepted_maturity_requires_matching_provider_neutral_review() -> None:
     assert accepted["observed_maturity"] == "accepted"
 
 
+def test_fresh_mapped_current_results_pass_without_history(tmp_path: Path) -> None:
+    """R09: Fresh current results pass without history."""
+    selector = "tests/test_readiness.py::test_unavailable"
+    source_ref = "b" * 40
+    source_tree = "c" * 40
+    environment = "local-unit"
+    mapping = _planned_mapping()
+    case = mapping["requirements"]["REQ-001"]["verification_cases"][0]  # type: ignore[index]
+    case["selector"] = {"runner": "pytest", "node_id": selector}
+    plan_report = evaluate_mapping(mapping, required_maturity="planned")
+    submitted_plan = plan_report["plan"]
+    assert plan_report["gate_decision"] == "pass"
+    assert [case["node_id"] for case in submitted_plan["cases"]] == [selector]
+
+    plan_report.update(
+        source_ref=source_ref,
+        source_tree=source_tree,
+        environment=environment,
+        execution_metadata={
+            "plan_digest": submitted_plan["plan_digest"],
+            "mapping_digest": plan_report["mapping_digest"],
+            "selectors": [selector],
+            "source_ref": source_ref,
+            "source_tree": source_tree,
+            "environment": environment,
+        },
+    )
+    junit = tmp_path / "current.xml"
+    junit.write_text(
+        '<testsuite tests="1" failures="0" errors="0" skipped="0">'
+        '<testcase classname="test_readiness" name="test_unavailable"><properties>'
+        f'<property name="specfact.selector" value="{selector}"/>'
+        "</properties></testcase></testsuite>",
+        encoding="utf-8",
+    )
+
+    try:
+        report = reconcile_junit(plan_report, junit, source_ref=source_ref)
+    except ValueError as error:
+        pytest.fail(f"Current reconciliation rejected a passing request without history: {error}", pytrace=False)
+
+    assert report["schema_version"] == "3"
+    assert report["current_execution"]["status"] == "pass"
+    assert report["red_green_chronology"]["status"] == "not-evaluated"
+
+
 def test_red_requires_collected_failure_and_final_requires_prior_red(tmp_path: Path) -> None:
     mapping = _planned_mapping()
     case = mapping["requirements"]["REQ-001"]["verification_cases"][0]  # type: ignore[index]
